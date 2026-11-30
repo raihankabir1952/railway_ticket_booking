@@ -1,7 +1,5 @@
+import HeroSection from "@/components/home/HeroSection"
 
 export default function Page() {
-  return (
-    <div className="flex min-h-svh p-6">
-    </div>
-  )
+  return <HeroSection />
 }
