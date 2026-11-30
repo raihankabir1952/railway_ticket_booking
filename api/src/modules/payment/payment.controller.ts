@@ -7,7 +7,6 @@ const getAllPayments = async(req: Request, res: Response) =>{
         data:payments
     })
 }
-
 export default {
     getAllPayments
 }
