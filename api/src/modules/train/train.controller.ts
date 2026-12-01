@@ -1,4 +1,3 @@
-
 import type { Request, Response } from "express";
 import trainServices from "./train.service.ts";
 
