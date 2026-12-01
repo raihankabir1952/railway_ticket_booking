@@ -4,6 +4,9 @@
 import Image from "next/image"
 import Link from "next/link"
 import { useState, type FormEvent } from "react"
+import { authClient } from "@/lib/auth-client"
+import { toast } from "sonner"
+
 import {
   ArrowRight,
   Eye,
@@ -19,20 +22,47 @@ export default function RegisterForm() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [error, setError] = useState("")
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    setError("")
 
     const formData = new FormData(e.currentTarget)
-    const password = formData.get("password")
-    const confirmPassword = formData.get("confirmPassword")
+    const name = formData.get("name")?.toString().trim() ?? ""
+    const email = formData.get("email")?.toString().trim() ?? ""
+    const phoneNumber = formData.get("phone")?.toString().trim() ?? ""
+    const password = formData.get("password")?.toString() ?? ""
+    const confirmPassword = formData.get("confirmPassword")?.toString() ?? ""
+
+    setError("")
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match.")
+      const message = "Passwords do not match."
+      setError(message)
+      toast.error(message)
       return
     }
 
-    alert("Form validation successful. Authentication will be connected later.")
+    try {
+      const { error } = await authClient.signUp.email({
+        name,
+        email,
+        password,
+        phoneNumber,
+      })
+
+      if (error) {
+        const message = error.message ?? "Registration failed."
+        setError(message)
+        toast.error(message)
+        return
+      }
+
+      toast.success("Registration successful!")
+    } catch (error) {
+      console.error("Registration failed:", error)
+      const message = "Something went wrong!"
+      setError(message)
+      toast.error(message)
+    }
   }
 
   const inputClass =
