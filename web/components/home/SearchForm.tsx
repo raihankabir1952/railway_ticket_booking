@@ -1,5 +1,6 @@
 import { CalendarDays, MapPin, Search } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
+import { motion, useReducedMotion } from "framer-motion"
 
 interface SearchFieldProps {
   id: string
@@ -45,6 +46,8 @@ function SearchField({
 }
 
 export default function SearchForm() {
+  const shouldReduceMotion = useReducedMotion() ?? false
+
   return (
     <form
       role="search"
@@ -70,8 +73,10 @@ export default function SearchForm() {
           icon={CalendarDays}
           type="date"
         />
-        <button
+        <motion.button
           type="button"
+          whileHover={shouldReduceMotion ? undefined : { scale: 1.03 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
           className="inline-flex min-h-14 items-center justify-center gap-2.5 rounded-2xl bg-[#142B45] px-6 text-sm font-semibold text-white shadow-[0_8px_18px_rgba(20,43,69,0.18)] transition-colors hover:bg-[#1b3859] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35C77A] md:col-span-2 xl:col-span-1"
         >
           <Search
@@ -81,7 +86,7 @@ export default function SearchForm() {
             className="text-[#35C77A]"
           />
           Search Trains
-        </button>
+        </motion.button>
       </div>
     </form>
   )
