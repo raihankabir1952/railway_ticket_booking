@@ -4,8 +4,9 @@ import { useEffect, useState } from "react"
 import { CircleAlert, LoaderCircle, UsersRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import UsersTable from "@/components/admin/users/UsersTable"
+import { authClient } from "@/lib/auth-client"
 import { getUsers } from "@/lib/api/users"
-import type { User } from "@/types/user"
+import type { User, UserRole } from "@/types/user"
 
 type UsersPageState =
   | { status: "loading" }
@@ -13,6 +14,7 @@ type UsersPageState =
   | { status: "success"; users: User[] }
 
 export default function AdminUsersPage() {
+  const { data: session, isPending: isSessionPending } = authClient.useSession()
   const [pageState, setPageState] = useState<UsersPageState>({
     status: "loading",
   })
@@ -40,6 +42,19 @@ export default function AdminUsersPage() {
 
     return () => controller.abort()
   }, [retryCount])
+
+  function handleRoleUpdated(userId: string, role: UserRole) {
+    setPageState((currentState) => {
+      if (currentState.status !== "success") return currentState
+
+      return {
+        ...currentState,
+        users: currentState.users.map((user) =>
+          user._id === userId ? { ...user, role } : user,
+        ),
+      }
+    })
+  }
 
   return (
     <main className="min-h-[calc(100vh-85px)] bg-[#f4f7f8]">
@@ -121,7 +136,13 @@ export default function AdminUsersPage() {
           )}
 
           {pageState.status === "success" && (
-            <UsersTable users={pageState.users} />
+            <UsersTable
+              users={pageState.users}
+              currentUserId={
+                isSessionPending ? null : (session?.user.id ?? null)
+              }
+              onRoleUpdated={handleRoleUpdated}
+            />
           )}
         </section>
       </div>

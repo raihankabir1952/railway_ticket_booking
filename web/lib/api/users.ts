@@ -56,3 +56,38 @@ export async function getUsers(signal?: AbortSignal): Promise<User[]> {
 
   return payload.data
 }
+
+export async function updateUserRole(
+  userId: string,
+  role: UserRole,
+): Promise<void> {
+  const response = await fetch(
+    `${usersEndpoint}/${encodeURIComponent(userId)}/role`,
+    {
+      method: "PATCH",
+      cache: "no-store",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ role }),
+    },
+  )
+
+  if (!response.ok) {
+    let payload: unknown
+
+    try {
+      payload = await response.json()
+    } catch {
+      payload = undefined
+    }
+
+    const message =
+      isRecord(payload) && typeof payload.error === "string"
+        ? payload.error
+        : `The users service returned HTTP ${response.status}.`
+
+    throw new Error(message)
+  }
+}

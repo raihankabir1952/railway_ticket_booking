@@ -26,7 +26,9 @@ const requireAdmin = async (
     return;
   }
 
+  res.locals.adminUserId = session.user.id;
   next();
 };
 
 userRouter.get("/", requireAdmin, userController.getAllUsers);
+userRouter.patch("/:id/role", requireAdmin, userController.changeUserRole);
