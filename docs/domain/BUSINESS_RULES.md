@@ -19,8 +19,8 @@ Rules that depend on deferred ambiguities are not defined as MVP rules. They are
 
 | ID | Business invariant | Verification condition | SRS basis |
 |---|---|---|---|
-| BINV-001 | Train capacity is fixed at 100 seats. | A train is created with capacity 100; every attempt to change capacity is rejected. | FR-022, CON-001 |
-| BINV-002 | Confirmed tickets for a train shall never exceed 100. | After any confirmation, confirmed ticket count for that train is ≤ 100. | FR-013, NFR-001 |
+| BINV-001 | Each train has a positive integer capacity set at creation. | The submitted capacity is saved; every later attempt to change it is rejected. | FR-022, CON-001 |
+| BINV-002 | Confirmed tickets for a train shall never exceed that train's capacity. | After any confirmation, confirmed ticket count for that train is ≤ its configured capacity. | FR-013, NFR-001 |
 | BINV-003 | Ticket quantity shall be between 1 and displayed remaining seats. | A booking with quantity 0, negative quantity, or quantity greater than displayed remaining seats is rejected before payment. | FR-009 |
 | BINV-004 | There is no per-person ticket limit. | A passenger is not rejected solely because of prior purchases. Quantity is constrained only by remaining seats. | CON-005 |
 | BINV-005 | Each ticket shall have exactly one passenger name. | Booking is rejected unless name count equals ticket quantity. | FR-010 |

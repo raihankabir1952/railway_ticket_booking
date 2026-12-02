@@ -88,8 +88,8 @@
 | AC-UC-007-01 | A verified provider-reported success exists for a pending booking with quantity `Q`. | The success outcome is processed. | Current availability for the selected train is re-checked before any confirmation decision. | FR-011, NFR-008, BINV-008 |
 | AC-UC-007-02 | Current remaining seats are at least `Q`. | The payment-success outcome is processed. | The booking becomes `CONFIRMED` only after both provider success and sufficient current availability. | FR-012, FR-015, BINV-009 |
 | AC-UC-007-03 | A booking becomes `CONFIRMED`. | Confirmation completes. | The booking has a non-empty booking reference. | FR-016, BINV-012 |
-| AC-UC-007-04 | A train has capacity 100, current confirmed tickets `C`, and booking quantity `Q ≤ 100 - C`. | Confirmation completes. | Confirmed tickets become `C + Q` and never exceed 100. | FR-013, NFR-001, BINV-002 |
-| AC-UC-007-05 | One seat remains and two verified payment successes each request quantity 1 for the same train. | Both successes are processed concurrently. | Exactly one booking is confirmed; the other follows the paid-but-unconfirmed outcome; final confirmed tickets are 100 and never greater than 100. | FR-011, FR-012, FR-013, NFR-001 |
+| AC-UC-007-04 | A train has capacity `K`, current confirmed tickets `C`, and booking quantity `Q ≤ K - C`. | Confirmation completes. | Confirmed tickets become `C + Q` and never exceed `K`. | FR-013, NFR-001, BINV-002 |
+| AC-UC-007-05 | One seat remains before capacity `K` and two verified payment successes each request quantity 1 for the same train. | Both successes are processed concurrently. | Exactly one booking is confirmed; the other follows the paid-but-unconfirmed outcome; final confirmed tickets equal `K` and never exceed it. | FR-011, FR-012, FR-013, NFR-001 |
 | AC-UC-007-06 | The same verified provider success notification is delivered twice. | Both deliveries are processed. | The booking is confirmed at most once; reference, confirmed count, and confirmation email are not duplicated. | FR-015, EX-011, AMB-008 |
 | AC-UC-007-07 | A booking is already `CONFIRMED`. | Another success notification is processed. | The confirmed booking remains unchanged. | FR-015, NFR-005, BINV-013 |
 
@@ -132,11 +132,13 @@
 
 | AC ID | Given | When | Then | Linked requirements |
 |---|---|---|---|---|
-| AC-UC-011-01 | An authenticated Operator or Admin submits train name/number, origin, destination, departure time, arrival time, and fare. | Train creation is completed. | The train is created with capacity fixed at 100. | FR-020, FR-022, PERM-007, BINV-001 |
-| AC-UC-011-02 | A train exists and an authenticated Operator or Admin changes only schedule fields or fare. | The update is saved. | The permitted changes are stored and capacity remains 100. | FR-021, FR-022, PERM-007, BINV-001 |
-| AC-UC-011-03 | Any actor submits a capacity change for a train. | The change is evaluated. | The change is rejected and capacity remains 100. | FR-022, PERM-008, CON-001 |
+| AC-UC-011-01 | An authenticated Operator or Admin submits train name/number, origin, destination, departure time, arrival time, fare, and a positive integer capacity. | Train creation is completed. | The train is created with the submitted capacity. | FR-020, FR-022, PERM-007, BINV-001 |
+| AC-UC-011-02 | A train exists and an authenticated Operator or Admin changes only schedule fields or fare. | The update is saved. | The permitted changes are stored and capacity remains unchanged. | FR-021, FR-022, PERM-007, BINV-001 |
+| AC-UC-011-03 | Any actor submits a capacity change for an existing train. | The change is evaluated. | The change is rejected and the stored capacity remains unchanged. | FR-022, PERM-008, CON-001 |
 | AC-UC-011-04 | An authenticated Passenger attempts to create or update a train. | The attempt is evaluated. | Access is denied. | FR-025, PERM-007, BINV-017 |
 | AC-UC-011-05 | Train details are displayed after creation or update. | Times and fare are rendered. | Times are aligned with Bangladesh timezone and fare is expressed in BDT. | FR-007, FR-008, NFR-003, NFR-004 |
+| AC-UC-011-06 | An authenticated Operator creates a train. | The train is persisted. | `operatorId` is derived from the session; client-supplied `operatorId` is rejected. Legacy train documents without `operatorId` remain valid. | FR-020, PERM-007 |
+| AC-UC-011-07 | An Operator or Admin submits a missing, zero, negative, or fractional capacity. | Train creation is attempted. | The request is rejected and no train is created. | FR-020, BINV-001 |
 
 ---
 

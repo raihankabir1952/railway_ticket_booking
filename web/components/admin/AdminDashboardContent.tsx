@@ -18,7 +18,7 @@ export default function AdminDashboardContent({
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
 
   return (
-    <div className="min-h-screen bg-[#f4f7f8]">
+    <div className="min-h-screen bg-[#F4F7FA]">
       <div className="flex min-h-screen">
         <AdminSidebar
           isMobileOpen={isMobileSidebarOpen}
@@ -28,7 +28,6 @@ export default function AdminDashboardContent({
         <div className="flex min-w-0 flex-1 flex-col">
           <AdminHeader
             user={user}
-            onLogout={onLogout}
             onOpenSidebar={() => setIsMobileSidebarOpen(true)}
           />
           <div className="flex-1">{children}</div>

@@ -136,10 +136,10 @@ For each screen, return:
 - primary action
 - required data by reference to the screen spec
 - visible read-only or disabled treatment where capability is denied
-- capacity treatment that preserves fixed capacity at 100
+- capacity entry on train creation and read-only treatment after creation
 - explicit absence of staff-created/amended bookings and refund exception tracking
 
-Do not add admin bootstrap, exception queues, audit views, or capacity editing.
+Do not add admin bootstrap, exception queues, audit views, or post-creation capacity editing.
 ```
 
 **Expected output:** Wireframes and role-aware notes for staff/admin screens.

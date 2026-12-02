@@ -30,7 +30,7 @@ interface UsersTableProps {
 }
 
 const roleStyles: Record<UserRole, string> = {
-  PASSENGER: "bg-[#eef7f2] text-[#236342]",
+  PASSENGER: "bg-[#35C77A]/15 text-[#142B45]",
   OPERATOR: "bg-[#edf3fa] text-[#285680]",
   ADMIN: "bg-[#eef0f5] text-[#142B45]",
 }
@@ -123,7 +123,7 @@ export default function UsersTable({
         <div className="flex items-center gap-2">
           <RoleBadge role={user.role} />
           {isCurrentUser ? (
-            <span className="text-xs text-slate-500">You</span>
+            <span className="text-xs text-[#64748B]">You</span>
           ) : (
             <span className="sr-only">Admin session is loading</span>
           )}
@@ -171,7 +171,7 @@ export default function UsersTable({
         <h3 className="mt-4 font-semibold text-[#142B45]">
           No user accounts found
         </h3>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-sm text-[#64748B]">
           There are no users to display.
         </p>
       </div>
@@ -182,7 +182,7 @@ export default function UsersTable({
     <>
       <div className="hidden overflow-x-auto md:block">
         <table className="w-full border-collapse text-left">
-          <thead className="bg-[#f7f9fa] text-xs font-semibold text-[#142B45]/65">
+          <thead className="bg-[#F4F7FA] text-xs font-semibold text-[#64748B]">
             <tr>
               <th scope="col" className="px-6 py-3.5">
                 Name
@@ -205,19 +205,19 @@ export default function UsersTable({
             {users.map((user) => (
               <tr
                 key={user._id}
-                className="transition-colors hover:bg-[#f8fafb]"
+                className="transition-colors hover:bg-[#F4F7FA]/70"
               >
                 <td className="px-6 py-4 font-medium text-[#142B45]">
                   {user.name}
                 </td>
-                <td className="px-6 py-4 text-slate-600">{user.email}</td>
-                <td className="px-6 py-4 text-slate-600">
+                <td className="px-6 py-4 text-[#64748B]">{user.email}</td>
+                <td className="px-6 py-4 text-[#64748B]">
                   {user.phoneNumber}
                 </td>
                 <td className="px-6 py-4">
                   {renderRoleControl(user)}
                 </td>
-                <td className="px-6 py-4 text-slate-600">
+                <td className="px-6 py-4 text-[#64748B]">
                   {formatJoinedDate(user.createdAt)}
                 </td>
               </tr>
@@ -234,7 +234,7 @@ export default function UsersTable({
                 <h3 className="truncate font-semibold text-[#142B45]">
                   {user.name}
                 </h3>
-                <p className="mt-1 break-all text-sm text-slate-600">
+                <p className="mt-1 break-all text-sm text-[#64748B]">
                   {user.email}
                 </p>
               </div>
@@ -242,18 +242,18 @@ export default function UsersTable({
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-[#142B45]/[0.08] pt-3">
               <div className="min-w-0">
-                <dt className="text-xs font-medium text-slate-500">
+                <dt className="text-xs font-medium text-[#64748B]">
                   Phone Number
                 </dt>
-                <dd className="mt-1 break-words text-sm text-slate-700">
+                <dd className="mt-1 break-words text-sm text-[#64748B]">
                   {user.phoneNumber}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-medium text-slate-500">
+                <dt className="text-xs font-medium text-[#64748B]">
                   Joined Date
                 </dt>
-                <dd className="mt-1 text-sm text-slate-700">
+                <dd className="mt-1 text-sm text-[#64748B]">
                   {formatJoinedDate(user.createdAt)}
                 </dd>
               </div>

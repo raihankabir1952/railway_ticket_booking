@@ -1,6 +1,6 @@
 "use client"
 
-import { Menu, LogOut } from "lucide-react"
+import { Menu } from "lucide-react"
 import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
 
@@ -12,13 +12,11 @@ export interface AdminProfile {
 
 interface AdminHeaderProps {
   user: AdminProfile
-  onLogout: () => void
   onOpenSidebar: () => void
 }
 
 export default function AdminHeader({
   user,
-  onLogout,
   onOpenSidebar,
 }: AdminHeaderProps) {
   const pathname = usePathname()
@@ -40,7 +38,7 @@ export default function AdminHeader({
           type="button"
           variant="ghost"
           size="icon"
-          className="shrink-0 text-[#142B45] lg:hidden"
+          className="shrink-0 text-[#142B45] transition-colors hover:bg-[#F4F7FA] lg:hidden"
           aria-label="Open admin navigation"
           onClick={onOpenSidebar}
         >
@@ -51,33 +49,28 @@ export default function AdminHeader({
         </h2>
       </div>
 
-      <div className="flex shrink-0 items-center gap-3 sm:gap-4">
-        <div className="hidden items-center gap-3 sm:flex">
-          <span className="grid size-10 place-items-center rounded-full bg-[#142B45] text-sm font-semibold text-white">
-            {initials}
-          </span>
-          <div className="hidden min-w-0 xl:block">
-            <p className="max-w-40 truncate text-sm font-semibold text-[#142B45]">
-              {user.name}
-            </p>
-            <p className="max-w-40 truncate text-xs text-slate-500">
-              {user.email}
-            </p>
-          </div>
-          <span className="rounded-full bg-[#eef7f2] px-2.5 py-1 text-xs font-semibold text-[#236342]">
-            {user.role}
-          </span>
-        </div>
-
-        <Button
-          type="button"
-          variant="outline"
-          className="border-[#142B45]/15 text-[#142B45]"
-          onClick={onLogout}
+      <div
+        role="group"
+        aria-label="Admin profile"
+        className="flex min-w-0 items-center gap-2 rounded-xl border border-[#142B45]/10 bg-[#F4F7FA] py-1.5 pr-2.5 pl-1.5 sm:gap-3 sm:py-2 sm:pr-3 sm:pl-2"
+      >
+        <span
+          aria-hidden="true"
+          className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#142B45] text-xs font-semibold text-white sm:size-9 sm:text-sm"
         >
-          <LogOut aria-hidden="true" />
-          <span className="hidden sm:inline">Log out</span>
-        </Button>
+          {initials}
+        </span>
+        <div className="hidden min-w-0 sm:block">
+          <p className="max-w-36 truncate text-sm font-semibold leading-5 text-[#142B45]">
+            {user.name}
+          </p>
+          <p className="max-w-36 truncate text-xs leading-4 text-[#64748B]">
+            {user.email}
+          </p>
+        </div>
+        <span className="rounded-full bg-[#35C77A]/20 px-2 py-1 text-[10px] font-semibold text-[#142B45] sm:px-2.5 sm:text-xs">
+          {user.role}
+        </span>
       </div>
     </header>
   )

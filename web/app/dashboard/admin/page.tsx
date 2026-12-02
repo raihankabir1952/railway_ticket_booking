@@ -7,7 +7,7 @@ export default function AdminDashboardPage() {
         <h1 className="text-2xl font-semibold tracking-tight text-[#142B45] sm:text-3xl">
           Welcome back, Admin
         </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#64748B]">
           Here is a snapshot of your railway booking platform.
         </p>
       </header>

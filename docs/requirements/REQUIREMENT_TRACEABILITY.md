@@ -39,16 +39,16 @@ No FR is left unmapped. Items that the approved baseline defers are explicitly r
 | FR-010 | Exactly one passenger name per ticket | UC-005 | AC-UC-005-03 | Name count must equal ticket quantity. |
 | FR-011 | Re-check availability on provider-reported payment success | UC-007 | AC-UC-007-01, AC-UC-007-05 | Current availability is checked at payment success, including under concurrency. |
 | FR-012 | Confirm if available; otherwise show approved refund message | UC-007, UC-008 | AC-UC-007-02, AC-UC-007-05, AC-UC-008-01 | Both branches are covered. |
-| FR-013 | Confirmed tickets never exceed 100 | UC-007 | AC-UC-007-04, AC-UC-007-05 | Capacity invariant and concurrent case are covered. |
+| FR-013 | Confirmed tickets never exceed train capacity | UC-007 | AC-UC-007-04, AC-UC-007-05 | Per-train capacity invariant and concurrent case are covered. |
 | FR-014 | Route payment through SSLCommerz using enabled methods | UC-006 | AC-UC-006-01, AC-UC-006-02 | Hosted checkout and configured methods are covered. |
 | FR-015 | Confirm only after success plus sufficient availability | UC-005, UC-006, UC-007, UC-008 | AC-UC-005-05, AC-UC-006-03, AC-UC-006-04, AC-UC-007-02, AC-UC-007-06, AC-UC-007-07, AC-UC-008-01 | No confirmation before conditions are met; duplicates do not double-confirm. |
 | FR-016 | Assign booking reference to every confirmed booking | UC-007 | AC-UC-007-03 | Non-empty reference asserted; format deferred. |
 | FR-017 | Confirmation email after confirmed booking with required content | UC-009 | AC-UC-009-01, AC-UC-009-02, AC-UC-009-04 | Recipient, content, and no-email-before-confirmation are covered. |
 | FR-018 | Passenger views only own confirmed bookings | UC-010, UC-014 | AC-UC-010-01, AC-UC-014-03 | Ownership is session-derived. |
 | FR-019 | History record fields | UC-010 | AC-UC-010-02 | Reference, train details, names, total paid, and status are covered. |
-| FR-020 | Operator/Admin create trains with required fields | UC-011 | AC-UC-011-01 | Required train fields and capacity 100 are covered. |
+| FR-020 | Operator/Admin create trains with required fields and capacity | UC-011 | AC-UC-011-01 | Required train fields and per-train capacity are covered. |
 | FR-021 | Operator/Admin update schedule fields and fare | UC-011 | AC-UC-011-02 | Permitted update fields are covered. |
-| FR-022 | Capacity fixed at 100 and later changes rejected | UC-011 | AC-UC-011-01, AC-UC-011-02, AC-UC-011-03 | Creation, update, and rejection paths are covered. |
+| FR-022 | Capacity configured at creation and later changes rejected | UC-011 | AC-UC-011-01, AC-UC-011-02, AC-UC-011-03 | Creation, update, and rejection paths are covered. |
 | FR-023 | Operator/Admin view all bookings | UC-012 | AC-UC-012-01, AC-UC-012-02 | Staff visibility and Passenger denial are covered. |
 | FR-024 | Admin creates users and changes roles | UC-013 | AC-UC-013-01, AC-UC-013-02, AC-UC-013-04 | User creation, allowed role change, and role enum are covered. |
 | FR-025 | Enforce PERM-001 through PERM-013 for every capability | UC-002, UC-005, UC-010, UC-011, UC-012, UC-013, UC-014, UC-015 | AC-UC-002-03, AC-UC-005-01, AC-UC-010-01, AC-UC-011-04, AC-UC-012-02, AC-UC-013-03, AC-UC-014-01, AC-UC-014-02, AC-UC-014-03, AC-UC-014-04, AC-UC-015-02, AC-UC-015-04, AC-UC-015-06 | Matrix-wide and role-specific enforcement are covered. |
@@ -107,7 +107,7 @@ No FR is left unmapped. Items that the approved baseline defers are explicitly r
 |---|---|---|---|
 | BR-001 | Passengers find trains and book without staff | UC-003, UC-004, UC-005, UC-006, UC-007 | AC-UC-003-01, AC-UC-004-01, AC-UC-005-01, AC-UC-006-01, AC-UC-007-02 |
 | BR-002 | Multiple tickets; no per-person limit | UC-005 | AC-UC-005-01, AC-UC-005-04 |
-| BR-003 | Capacity fixed at 100 | UC-007, UC-011 | AC-UC-007-04, AC-UC-007-05, AC-UC-011-01, AC-UC-011-03 |
+| BR-003 | Capacity configured per train | UC-007, UC-011 | AC-UC-007-04, AC-UC-007-05, AC-UC-011-01, AC-UC-011-03 |
 | BR-004 | One name per ticket | UC-005 | AC-UC-005-03 |
 | BR-005 | SSLCommerz payment in BDT | UC-003, UC-006 | AC-UC-003-04, AC-UC-006-01, AC-UC-006-02 |
 | BR-006 | Confirm only after success and availability | UC-007 | AC-UC-007-01, AC-UC-007-02 |

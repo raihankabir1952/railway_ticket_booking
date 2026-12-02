@@ -90,9 +90,9 @@
 
 **Objective:** Let staff maintain trains and let anyone search trains with advisory remaining seats, Bangladesh times and BDT fares.
 
-**In scope:** `trains` model with immutable `capacity: 100` and authoritative `confirmedCount`; staff create/update API; public search/detail/availability reads; derived `remainingSeats`; provisional sort allowlist; search/detail/staff screens SCR-001–003 and SCR-013–016.
+**In scope:** `trains` model with positive integer capacity set at creation, immutable afterward, and authoritative `confirmedCount`; staff create/update API; public search/detail/availability reads; derived `remainingSeats`; provisional sort allowlist; search/detail/staff screens SCR-001–003 and SCR-013–016.
 
-**Not in scope:** dated-service lifecycle until `PLAN-D-01` is resolved; stations collection; stops/segments/coaches/seats; capacity editing; availability cache; final search validation/empty-state product rules (AMB-004 deferred).
+**Not in scope:** dated-service lifecycle until `PLAN-D-01` is resolved; stations collection; stops/segments/coaches/seats; capacity editing after creation; availability cache; final search validation/empty-state product rules (AMB-004 deferred).
 
 **Requirements addressed:** FR-003, FR-005–FR-008, FR-020–FR-022; NFR-003/NFR-004/NFR-008; PERM-001/PERM-007/PERM-008; BINV-001/BINV-006/BINV-017; CON-001/CON-003/CON-006/CON-007; AC-UC-003/004/011/012 series.
 
@@ -126,7 +126,7 @@
 
 **Deliverables:** booking use case and repositories, atomic transaction, outcome constant, history/detail APIs, passenger UI.
 
-**DoD:** `AC-UC-007-05` concurrency test passes; confirmed tickets never exceed 100; duplicate provider success produces one terminal booking and at most one email; `PAID_UNCONFIRMED` shows the exact approved text and no reference, ticket or automatic refund.
+**DoD:** `AC-UC-007-05` concurrency test passes; confirmed tickets never exceed the train's configured capacity; duplicate provider success produces one terminal booking and at most one email; `PAID_UNCONFIRMED` shows the exact approved text and no reference, ticket or automatic refund.
 
 ---
 
@@ -263,7 +263,7 @@
 | PLAN-A-01 | The approved v2 baselines are authoritative; deferred items stay out of MVP. | Any newly approved behavior requires new requirements, use cases and ACs before tasks are added. |
 | PLAN-A-02 | Frontend can implement approved screens against shared contracts/mocks before backend endpoints are complete. | Frontend tasks move after their API tasks; critical path lengthens. |
 | PLAN-A-03 | A transaction-capable Atlas cluster and provider sandbox accounts can be provisioned. | M1/M2 gates cannot be met; escalate at T-001/T-004. |
-| PLAN-A-04 | Constraint `capacity: 100` and `confirmedCount` remain on a single train document until DAMB-001 is resolved. | T-011/T-018/T-019 need rework if dated-service identity is introduced. |
+| PLAN-A-04 | Configured `capacity` and `confirmedCount` remain on a single train document until DAMB-001 is resolved. | T-011/T-018/T-019 need rework if dated-service identity is introduced. |
 | PLAN-A-05 | Email provider preference "Resend" in ADR-0007 is a preference, not a final selection. | T-027 adapter changes; interface stays provider-agnostic. |
 | PLAN-A-06 | No sprint cadence is used because sprint length and team capacity are unknown. | If approved, tasks can be grouped into sprints using `PROJECT_TIMELINE.md` formulas. |
 

@@ -59,7 +59,7 @@ export default function AdminLayout({
     return (
       <div
         role="status"
-        className="flex min-h-screen items-center justify-center gap-3 bg-[#f4f7f8] text-sm text-[#142B45]/70"
+        className="flex min-h-screen items-center justify-center gap-3 bg-[#F4F7FA] text-sm text-[#142B45]/70"
       >
         <LoaderCircle
           aria-hidden="true"

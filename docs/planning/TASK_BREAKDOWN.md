@@ -186,20 +186,20 @@
 
 ### T-011 — Train persistence model and capacity invariant
 - **Epic / priority / effort:** E-03 / P0 / M (3).
-- **Description and scope:** Implement `trains` repository with `capacity: 100` immutable, `confirmedCount` 0..100, Asia/Dhaka timezone constant, BDT Money, schedule and route scalars; validator enforcement.
+- **Description and scope:** Implement `trains` repository with positive integer capacity set at creation and immutable afterward, `confirmedCount` from 0 to capacity, Asia/Dhaka timezone constant, BDT Money, schedule and route scalars; validator enforcement.
 - **Related requirements / UCs / ACs:** FR-006–FR-008, FR-020–FR-022; NFR-001/NFR-003/NFR-004; BINV-001/BINV-002/BINV-017; CON-001/CON-003/CON-006/CON-007; AC-UC-003-03, AC-UC-003-04, AC-UC-011-01–03, AC-UC-011-05.
 - **Dependencies:** T-004.
 - **Expected deliverables:** Train repository, validator integration, capacity guard verification.
-- **Definition of Done:** Creation always sets `capacity: 100`; no update path writes `capacity` or `confirmedCount`; validator rejects out-of-range counts and non-BDT currency.
+- **Definition of Done:** Creation requires a positive integer capacity; no update path writes `capacity` or `confirmedCount`; validator rejects out-of-range counts and non-BDT currency.
 - **Estimation assumptions:** No service-date field until `PLAN-D-01` is resolved (PLAN-A-04).
 
 ### T-012 — Staff train management API
 - **Epic / priority / effort:** E-03 / P1 / M (3).
-- **Description and scope:** Implement `POST /api/v1/trains` and `PATCH /api/v1/trains/{trainId}` with strict Zod bodies, capacity/ confirmedCount rejection (`403 CAPACITY_CHANGE_FORBIDDEN`), staff role guard, and booking snapshot preservation.
+- **Description and scope:** Implement `POST /api/v1/trains` and `PATCH /api/v1/trains/{trainId}` with strict request bodies, required positive integer capacity on creation, rejection of later capacity/confirmedCount changes, staff role guard, and booking snapshot preservation.
 - **Related requirements / UCs / ACs:** FR-020–FR-022, FR-025; PERM-007/PERM-008; CON-001/CON-003; UC-011; AC-UC-011-01–05, AC-UC-014-04, AC-UC-012-03 (no booking mutation).
 - **Dependencies:** T-003, T-008, T-011.
 - **Expected deliverables:** Two endpoint handlers, service, error mapping, tests.
-- **Definition of Done:** Only Operator/Admin can create/update; capacity change rejected; later fare/schedule edits do not rewrite confirmed bookings; no refund/cancel/seat fields accepted.
+- **Definition of Done:** Only Operator/Admin can create/update; capacity is set at creation and immutable afterward; later fare/schedule edits do not rewrite confirmed bookings; no refund/cancel/seat fields accepted.
 - **Estimation assumptions:** Field formatting rules deferred (AMB-012) — minimal structural validation only.
 
 ### T-013 — Public train search and detail API
@@ -231,11 +231,11 @@
 
 ### T-016 — Staff screens and role management UI
 - **Epic / priority / effort:** E-03 / P1 / L (5).
-- **Description and scope:** Implement SCR-013–SCR-017: staff landing, train list, train create/edit with fixed capacity display, booking administration (read-only) and Admin user/role management.
+- **Description and scope:** Implement SCR-013–SCR-017: staff landing, train list, train create/edit with capacity entry on creation and read-only capacity afterward, booking administration (read-only) and Admin user/role management.
 - **Related requirements / UCs / ACs:** FR-020–FR-025, FR-028; PERM-006/PERM-007/PERM-009/PERM-010; UC-011–UC-013; AC-UC-011-01–05, AC-UC-012-01–03, AC-UC-013-01–04; SCR-013–017.
 - **Dependencies:** T-009, T-012, T-015.
 - **Expected deliverables:** Staff screens, role-based navigation, read-only booking view, admin user/role forms.
-- **Definition of Done:** Passenger cannot reach staff areas; Operator cannot reach user/role management; no edit/cancel/refund/create-booking action exists in booking administration; capacity shown as fixed 100.
+- **Definition of Done:** Passenger cannot reach staff areas; Operator cannot reach user/role management; no edit/cancel/refund/create-booking action exists in booking administration; capacity is read-only after creation.
 - **Estimation assumptions:** Empty states and detailed validation messages deferred where baseline defers them.
 
 ### T-017 — Booking submission use case
@@ -375,7 +375,7 @@
 
 ### T-030 — Unit and domain invariant tests
 - **Epic / priority / effort:** E-07 / P1 / M (3).
-- **Description and scope:** Test BINV-001–BINV-026 logic: capacity fixed, quantity range, name count, no per-person limit, advisory availability, money/timezone rules, status transitions, reference presence, immutability and exclusion guards.
+- **Description and scope:** Test BINV-001–BINV-026 logic: per-train capacity and immutability after creation, quantity range, name count, no per-person limit, advisory availability, money/timezone rules, status transitions, reference presence, immutability and exclusion guards.
 - **Related requirements / UCs / ACs:** FR-001–FR-032 (logic level); NFR-001–NFR-010; BINV-001–BINV-026; AC-UC-003-03/04, AC-UC-004-02, AC-UC-005-02/03/04, AC-UC-009-03, AC-UC-011-05.
 - **Dependencies:** T-011, T-017, T-029.
 - **Expected deliverables:** Unit test suite and coverage report.

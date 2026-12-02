@@ -11,7 +11,7 @@
 
 | Target | Requirement |
 |---|---|
-| No overselling | Confirmed tickets for a train never exceed 100, including under concurrent successful payments (BINV-002, NFR-001). |
+| No overselling | Confirmed tickets for a train never exceed its configured capacity, including under concurrent successful payments (BINV-002, NFR-001). |
 | Exactly-once effect | A provider transaction produces at most one confirmation or one paid-unconfirmed outcome, even with duplicate callbacks (EX-011). |
 | Authoritative decision | Availability is evaluated at payment success, not at submission (BINV-006, BINV-008). |
 | Atomic lifecycle | Payment record, capacity change, and booking status change commit together or not at all. |
@@ -172,7 +172,7 @@ Booking terminal update (confirmed path):
 | Serialization | Concurrent confirmations for the same train contend on the same document; MongoDB aborts one transaction on write conflict and the wrapper retries it entirely. |
 | No advisory dependency | The decision never uses availability shown at submission or search time. |
 | Failed guard | Leaves `confirmedCount` unchanged and drives the booking to `PAID_UNCONFIRMED`. |
-| Capacity immutability | `capacity` is never written by any flow; the collection validator requires it to remain `100`. |
+| Capacity immutability | `capacity` is written only when a train is created; the collection validator requires a positive integer and `confirmedCount` between zero and capacity. |
 | No holds | There is no reservation step and no hold counter to expire. |
 
 This is the only mechanism that increments `confirmedCount`. Staff train updates may change schedule fields and fare, but not capacity or confirmed count.
@@ -273,7 +273,7 @@ No transaction, collection, or field is defined for the following:
 
 ## 13. Verification checklist
 
-1. Under N concurrent successful callbacks for a train with fewer than N remaining seats, confirm the final `confirmedCount` is at most 100 and never exceeds capacity.
+1. Under N concurrent successful callbacks for a train with fewer than N remaining seats, confirm the final `confirmedCount` is at most that train's configured capacity and never exceeds it.
 2. Deliver the same verified callback twice sequentially and concurrently; confirm one terminal booking state, one payment record, and at most one email request.
 3. Force a write conflict on the train document; confirm a full retry produces exactly one increment and no duplicate side effects.
 4. Exhaust remaining seats; confirm the next success produces `PAID_UNCONFIRMED` with no capacity change and no booking reference.

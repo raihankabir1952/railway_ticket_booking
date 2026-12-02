@@ -14,16 +14,16 @@ export default function AdminStatCard({
   icon: Icon,
 }: AdminStatCardProps) {
   return (
-    <article className="rounded-2xl border border-[#142B45]/10 bg-white p-5 shadow-sm sm:p-6">
+    <article className="rounded-xl border border-[#142B45]/10 bg-white p-5 shadow-[0_1px_3px_rgba(20,43,69,0.06)] sm:p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-sm font-medium text-slate-600">{title}</h2>
+          <h2 className="text-sm font-medium text-[#64748B]">{title}</h2>
           <p className="mt-3 text-3xl font-semibold tracking-tight text-[#142B45]">
             {value}
           </p>
-          <p className="mt-2 text-xs text-slate-500">{description}</p>
+          <p className="mt-2 text-xs leading-5 text-[#64748B]">{description}</p>
         </div>
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#eef7f2] text-[#16864d]">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-[#35C77A]/20 bg-[#35C77A]/10 text-[#142B45]">
           <Icon aria-hidden="true" size={19} />
         </span>
       </div>

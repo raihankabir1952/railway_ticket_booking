@@ -88,7 +88,7 @@
 
 1. Passenger registration and login work; role is server-assigned and persisted; client-supplied role claims are ignored.
 2. Full `PERM-001`–`PERM-013` matrix behavior is implemented through a single server-side guard, with 401/403/404 mapping and passenger ownership scoping.
-3. Operator/Admin can create and update trains; capacity is always 100; capacity change attempts return `403 CAPACITY_CHANGE_FORBIDDEN`; confirmed bookings are unaffected by later train edits.
+3. Operator/Admin can create trains with a positive integer capacity and update schedule/fare; later capacity change attempts return `403 CAPACITY_CHANGE_FORBIDDEN`; confirmed bookings are unaffected by later train edits.
 4. Guest can search trains and view details without login; all required fields render with Bangladesh timezone and BDT; remaining seats are derived and marked advisory; no write or cache occurs.
 5. Authenticated Passenger can submit a booking with quantity `1..R` and exactly one name per ticket; accepted booking is `PENDING_PAYMENT` with no reference, capacity change, hold or email.
 6. Idempotency key replay returns the original pending response with `Idempotency-Replayed: true`; reuse with a different body returns `409 IDEMPOTENCY_KEY_REUSE`.
@@ -112,8 +112,8 @@
 **Exit conditions — all must be true:**
 
 1. Verified provider success for a pending booking is processed through a single atomic transaction across `payments`, `trains` and `bookings`.
-2. Conditional capacity guard increments `trains.confirmedCount` only when `confirmedCount + quantity <= capacity`; confirmed tickets never exceed 100.
-3. One-seat/two-success concurrency test confirms exactly one booking; the other becomes `PAID_UNCONFIRMED`; final count is 100.
+2. Conditional capacity guard increments `trains.confirmedCount` only when `confirmedCount + quantity <= capacity`; confirmed tickets never exceed that train's capacity.
+3. One-seat/two-success concurrency test confirms exactly one booking; the other becomes `PAID_UNCONFIRMED`; final count equals the configured capacity.
 4. Duplicate IPN/callback delivery produces exactly one terminal outcome, one payment record, no duplicate capacity increment and at most one email.
 5. Unverified or tampered provider notification returns `401 PROVIDER_VERIFICATION_FAILED` with no database writes; verified anomalies return `200` no-op and are logged.
 6. Non-success provider statuses produce no confirmation, reference, capacity change or email; no user-facing behavior is invented.

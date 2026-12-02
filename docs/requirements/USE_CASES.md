@@ -292,7 +292,7 @@
 3. The system compares the booking quantity with current remaining seats.
 4. If sufficient seats remain, the system confirms the booking.
 5. The system assigns a non-empty booking reference.
-6. The system records the confirmed capacity consumption so confirmed tickets do not exceed 100.
+6. The system records the confirmed capacity consumption so confirmed tickets do not exceed the train's configured capacity.
 7. The system triggers UC-009 for the confirmation email.
 
 **Alternative flows:**
@@ -432,8 +432,8 @@
 
 **Main success scenario:**
 
-1. For creation, the staff member provides train name/number, origin, destination, departure time, arrival time, and fare.
-2. The system sets capacity to 100 at creation.
+1. For creation, the staff member provides train name/number, origin, destination, departure time, arrival time, fare, and a positive integer capacity.
+2. The system saves the supplied capacity with the new train.
 3. For update, the staff member changes only schedule fields and fare.
 4. The system saves the permitted train data.
 5. Displayed times remain in Bangladesh timezone and fares remain in BDT.
@@ -445,14 +445,14 @@
 
 **Exception flows:**
 
-- E1 — The request includes a capacity change. The change is rejected; capacity remains 100.
+- E1 — A request to change capacity after creation is rejected; the stored capacity remains unchanged.
 - E2 — A Passenger attempts to create or update a train. The attempt is denied through UC-014.
 - E3 — Field formatting or validation beyond the approved field set is deferred under AMB-012.
 
 **Postconditions:**
 
 - The train exists or contains the permitted schedule/fare updates.
-- Capacity is still 100.
+- The train retains its configured capacity.
 - No booking, confirmed count, or passenger booking record is changed.
 
 **Related requirements:** FR-020, FR-021, FR-022, FR-025, PERM-007, PERM-008, CON-001, CON-003, BINV-001, BINV-017; deferred: AMB-012.
@@ -590,7 +590,7 @@
 - E3 — Seat class, seat number, coach, segment, or connecting-journey selection is requested. No such capability exists.
 - E4 — Staff attempt to manually create or amend a booking. The attempt is denied.
 - E5 — A seat hold is requested or expected before payment. No hold is created or extended.
-- E6 — Capacity change is requested. Capacity remains fixed at 100.
+- E6 — Capacity change is requested after creation. The change is rejected and capacity remains unchanged.
 
 **Postconditions:**
 

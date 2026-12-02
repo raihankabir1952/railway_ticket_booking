@@ -245,7 +245,7 @@ flowchart LR
 | Purpose | Review existing trains. |
 | Audience | Admin, Operator |
 | Entry points | SCR-013 |
-| Primary content | Train name/number, origin, destination, departure time, arrival time, fare, capacity 100. |
+| Primary content | Train name/number, origin, destination, departure time, arrival time, fare, and configured capacity. |
 | User actions | Create train; edit train. |
 | System response | Opens SCR-015. |
 | Success state | Train list displayed. |
@@ -255,14 +255,14 @@ flowchart LR
 
 | Attribute | Specification |
 |---|---|
-| Purpose | Create or update train schedule and fare. |
+| Purpose | Create a train with its capacity or update its schedule and fare. |
 | Audience | Admin, Operator |
 | Entry points | SCR-014 |
-| Primary content | Train name/number, origin, destination, departure time, arrival time, fare; capacity shown as fixed 100. |
-| User actions | Create train; update schedule/fare; attempt capacity change; save. |
-| System response | Saves permitted changes; rejects capacity change. |
+| Primary content | Train name/number, origin, destination, departure time, arrival time, fare, and positive integer capacity on creation. |
+| User actions | Create train with capacity; update schedule/fare; save. |
+| System response | Saves the configured capacity at creation and rejects capacity changes afterward. |
 | Success state | Train created or updated. |
-| Error states | Capacity change rejected; field validation deferred under AMB-012. |
+| Error states | Invalid capacity; later capacity changes rejected; other field validation deferred under AMB-012. |
 
 ### SCR-016 — Booking Administration
 

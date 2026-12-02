@@ -74,8 +74,8 @@ paths:
       operationId: createTrain
       summary: Create a train (Operator or Admin)
       description: |
-        Capacity is fixed at 100 by the server. Supplying `capacity` is rejected
-        with `403 CAPACITY_CHANGE_FORBIDDEN`. No role may change capacity.
+        A positive integer capacity is required at creation and is immutable
+        afterward. The server initializes `confirmedCount` to zero.
       x-module: catalog
       requestBody:
         required: true
@@ -135,8 +135,9 @@ paths:
       summary: Update train schedule fields and fare (Operator or Admin)
       description: |
         Only `name`, `number`, `origin`, `destination`, `departureTime`,
-        `arrivalTime`, and `fare` may be changed. Supplying `capacity` or
-        `confirmedCount` is rejected with `403 CAPACITY_CHANGE_FORBIDDEN`.
+        `arrivalTime`, and `fare` may be changed. Capacity is immutable after
+        creation; supplying `capacity` or `confirmedCount` is rejected with
+        `403 CAPACITY_CHANGE_FORBIDDEN`.
       x-module: catalog
       parameters:
         - $ref: '#/components/parameters/TrainId'
@@ -680,7 +681,7 @@ components:
           value:
             error:
               code: CAPACITY_CHANGE_FORBIDDEN
-              message: Train capacity is fixed at 100 and cannot be changed.
+              message: Train capacity cannot be changed after creation.
               requestId: req_01J8ZS4K2N
     NotFound:
       description: Resource absent, or passenger requesting another user's booking
@@ -845,12 +846,11 @@ components:
           $ref: '#/components/schemas/Money'
         capacity:
           type: integer
-          enum: [100]
-          description: Fixed capacity; immutable for all roles.
+          minimum: 1
+          description: Capacity configured at creation; immutable afterward.
         remainingSeats:
           type: integer
           minimum: 0
-          maximum: 100
           description: Advisory value derived from capacity minus confirmed count.
     TrainSummary:
       allOf:
@@ -885,11 +885,10 @@ components:
           pattern: '^[a-fA-F0-9]{24}$'
         capacity:
           type: integer
-          enum: [100]
+          minimum: 1
         remainingSeats:
           type: integer
           minimum: 0
-          maximum: 100
         advisory:
           type: boolean
           enum: [true]
@@ -1037,9 +1036,9 @@ components:
           $ref: '#/components/schemas/Pagination'
     CreateTrainRequest:
       type: object
-      required: [name, number, origin, destination, departureTime, arrivalTime, fare]
+      required: [name, number, origin, destination, departureTime, arrivalTime, fare, capacity]
       additionalProperties: false
-      description: '`capacity` is not accepted; the server fixes it at 100.'
+      description: Capacity is required at creation and cannot be changed afterward.
       properties:
         name:
           type: string
@@ -1063,20 +1062,18 @@ components:
           $ref: '#/components/schemas/Money'
         capacity:
           type: integer
-          enum: [100]
-          readOnly: true
-          description: Server-owned and immutable. Supplying it in a request returns 403 CAPACITY_CHANGE_FORBIDDEN.
+          minimum: 1
+          description: Positive integer capacity for this train.
         confirmedCount:
           type: integer
           minimum: 0
-          maximum: 100
           readOnly: true
-          description: Server-owned counter. Supplying it in a request returns 403 CAPACITY_CHANGE_FORBIDDEN.
+          description: Server-owned counter initialized to zero. Supplying it is rejected.
     UpdateTrainRequest:
       type: object
       minProperties: 1
       additionalProperties: false
-      description: Only schedule fields and fare are mutable; capacity and confirmed count are rejected.
+      description: Only schedule fields and fare are mutable; capacity and confirmed count cannot be changed after creation.
       properties:
         name:
           type: string
@@ -1098,13 +1095,12 @@ components:
           $ref: '#/components/schemas/Money'
         capacity:
           type: integer
-          enum: [100]
+          minimum: 1
           readOnly: true
-          description: Server-owned and immutable. Supplying it in a request returns 403 CAPACITY_CHANGE_FORBIDDEN.
+          description: Configured at creation and immutable afterward. Supplying it in a request returns 403 CAPACITY_CHANGE_FORBIDDEN.
         confirmedCount:
           type: integer
           minimum: 0
-          maximum: 100
           readOnly: true
           description: Server-owned counter. Supplying it in a request returns 403 CAPACITY_CHANGE_FORBIDDEN.
     CreateAdminUserRequest:

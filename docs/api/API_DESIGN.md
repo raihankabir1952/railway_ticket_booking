@@ -117,7 +117,7 @@ Unauthorized session requests return `401 UNAUTHENTICATED`; authenticated but in
 - Validation uses **Zod schemas at the API boundary**, shared with the client through a shared contract package, as approved in architecture sections 4.2 and 5.2.
 - Path parameters, query parameters, headers, and bodies are all validated before an application service is called.
 - Bodies are strict: unknown fields are rejected so clients cannot attempt mass assignment (for example, injecting `role`, `status`, or a booking reference). Unrecognized fields return `400 VALIDATION_ERROR`.
-- `capacity` and `confirmedCount` are recognized as server-owned fields on train operations. Supplying either is rejected with `403 CAPACITY_CHANGE_FORBIDDEN`, which is more specific than a generic unknown-field error.
+- `capacity` is required as a positive integer when creating a train and cannot be changed afterward. `confirmedCount` is server-owned; supplying it returns `400 VALIDATION_ERROR`.
 - Identifier format: `trainId`, `bookingId`, and `userId` must be valid BSON ObjectId hex strings for application ids; `userId` from Better Auth is a string id and is validated as a non-empty opaque string.
 - Cross-field rules enforced at the boundary:
   - `quantity` is an integer between 1 and 100.
@@ -163,7 +163,7 @@ All errors use one envelope:
 | 401 | `UNAUTHENTICATED` | Missing, expired, or invalid session. |
 | 401 | `PROVIDER_VERIFICATION_FAILED` | Provider hash verification failed. |
 | 403 | `FORBIDDEN` | Authenticated role lacks the capability. |
-| 403 | `CAPACITY_CHANGE_FORBIDDEN` | Attempt to modify `capacity`; no role may do so. |
+| 403 | `CAPACITY_CHANGE_FORBIDDEN` | Attempt to change a train's capacity after creation; no role may do so. |
 | 404 | `NOT_FOUND` | Resource absent, or passenger requesting another user's booking. |
 | 405 | `METHOD_NOT_ALLOWED` | Method not supported on the resource. |
 | 409 | `IDEMPOTENCY_KEY_REUSE` | Same key reused with a different payload. |
@@ -329,15 +329,18 @@ Operator/Admin create a train. Request:
   "destination": "Chattogram",
   "departureTime": "08:30",
   "arrivalTime": "17:45",
+  "capacity": 100,
   "fare": { "amountMinor": 85000, "currency": "BDT" }
 }
 ```
 
-`capacity` is not accepted. If supplied, validation rejects it with `403 CAPACITY_CHANGE_FORBIDDEN`. The service sets capacity to 100.
+`capacity` is required and must be a positive integer. Its value is stored for the train and cannot be changed afterward. `confirmedCount` is server-owned and cannot be supplied by the client.
+
+For trains created by an Operator, `operatorId` is stored from the authenticated session. It is never accepted from the request body or returned in the public train projection. Admin-created trains and existing train documents may omit it.
 
 #### `PATCH /api/v1/trains/{trainId}`
 
-Operator/Admin update schedule fields and fare only. `capacity` and `confirmedCount` are server-owned; supplying either returns `403 CAPACITY_CHANGE_FORBIDDEN`. At least one allowed field is required. Confirmed bookings are not affected by later train edits because they store their own paid amount and details.
+Operator/Admin update schedule fields and fare only. Capacity is immutable after creation, and `confirmedCount` is server-owned; supplying either returns `403 CAPACITY_CHANGE_FORBIDDEN`. At least one allowed field is required. Confirmed bookings are not affected by later train edits because they store their own paid amount and details.
 
 ### 6.4 Admin user and role management — `identity` and `admin` modules
 
@@ -424,7 +427,7 @@ There is no reservation API in MVP. The following do **not** exist. Requests to 
 | `POST /bookings/{bookingId}/confirm` | Confirmation occurs only from a verified provider success notification, never from a client call. |
 | `POST /payments/{id}/refund`, `DELETE /bookings/{id}` | Cancellation/refund are out of MVP. |
 | `POST /bookings` with `seats`, `seatNumber`, `coach`, `seatClass` | Seat identity and selection are out of MVP. |
-| `PATCH /trains/{trainId}` with `capacity` | Capacity is fixed at 100 for all roles. |
+| `PATCH /trains/{trainId}` with `capacity` | Capacity is immutable after train creation. |
 
 `POST /bookings` is **not** a reservation: it creates a pending request and does not decrement capacity. The only authoritative capacity mutation happens inside the server-side payment-success transaction described in `TRANSACTION_STRATEGY.md`; it is not exposed as a client-callable operation.
 

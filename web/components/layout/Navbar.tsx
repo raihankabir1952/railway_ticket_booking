@@ -42,7 +42,12 @@ export default function Navbar() {
     router.push("/")
   }
 
-  if (pathname.startsWith("/dashboard/admin")) return null
+  if (
+    pathname.startsWith("/dashboard/admin") ||
+    pathname.startsWith("/dashboard/operator")
+  ) {
+    return null
+  }
 
   return (
     <header className="sticky top-0 z-50 border-b border-[#142B45]/10 bg-white/95 shadow-[0_8px_24px_rgba(20,43,69,0.06)] backdrop-blur">
@@ -88,14 +93,19 @@ export default function Navbar() {
           {!isPending && (
             session ? (
               <>
-                {session.user.role === "ADMIN" && (
-                  <Link
-                    href="/dashboard/admin"
-                    className="rounded-full px-4 py-2.5 text-sm font-semibold text-[#142B45] transition-colors hover:bg-slate-100"
-                  >
-                    Dashboard
-                  </Link>
-                )}
+                {(session.user.role === "ADMIN" ||
+                  session.user.role === "OPERATOR") && (
+                    <Link
+                      href={
+                        session.user.role === "ADMIN"
+                          ? "/dashboard/admin"
+                          : "/dashboard/operator"
+                      }
+                      className="rounded-full px-4 py-2.5 text-sm font-semibold text-[#142B45] transition-colors hover:bg-slate-100"
+                    >
+                      Dashboard
+                    </Link>
+                  )}
                 <span className="text-sm font-semibold text-[#142B45]">
                   Hi, {session.user.name}
                 </span>

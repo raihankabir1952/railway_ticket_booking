@@ -1,4 +1,3 @@
-import { ObjectId } from "mongodb";
 import { db } from "../../config/db.ts";
 
 export interface Train {
@@ -14,7 +13,8 @@ export interface Train {
     amountMinor: number;
     currency: "BDT";
   };
-  capacity: 100;
+  operatorId?: string;
+  capacity: number;
   confirmedCount: number;
   createdAt: string;
   updatedAt: string;

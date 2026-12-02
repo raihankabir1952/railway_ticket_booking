@@ -30,7 +30,7 @@ The items below are unresolved in the approved product/domain/architecture basel
 
 | ID | Source | Unresolved question | Database impact | Conservative MVP stance in this design | Revisit when resolved |
 |---|---|---|---|---|---|
-| AMB-004 / DAMB-001 | SRS, Domain Model | Is a `Train` a reusable schedule template or a specific dated service? | Decides whether capacity/confirmed count belongs to a train document or to a `(train, serviceDate)` occurrence, and whether search filters a date-bound field. | One `trains` document owns one fixed capacity and one confirmed count. No date field is stored on the train. The departure date is accepted as search input but its matching semantics remain deferred. | Add a service-date representation (likely a dated occurrence document or `serviceDate` field), a unique key for the occurrence, and per-occurrence capacity indexes. |
+| AMB-004 / DAMB-001 | SRS, Domain Model | Is a `Train` a reusable schedule template or a specific dated service? | Decides whether capacity/confirmed count belongs to a train document or to a `(train, serviceDate)` occurrence, and whether search filters a date-bound field. | One `trains` document owns one capacity configured at creation and one confirmed count. No date field is stored on the train. The departure date is accepted as search input but its matching semantics remain deferred. | Add a service-date representation (likely a dated occurrence document or `serviceDate` field), a unique key for the occurrence, and per-occurrence capacity indexes. |
 | AMB-012 / DAMB-008 | SRS, Domain Model | Station reference format and validation rules. | Decides whether origin/destination is a string code or a reference to a station collection. | `origin` and `destination` are plain strings. No station collection exists in MVP. | Introduce a `stations` collection or change field types if a structured reference is required. |
 | AMB-012 | SRS | Exact total-paid calculation, rounding, and formatting. | Decides how amounts are computed and displayed, not the storage primitive. | Amounts are stored as integer BDT minor units (paisa) to avoid floating-point drift. The server computes the value; the database stores what the server decided. | Adjust computation/formatting rules; storage representation may remain integer minor units. |
 | AMB-007 / DAMB-005 | SRS, Domain Model | Booking reference format, and what identifies a booking before confirmation. | Decides when a reference can exist, its uniqueness semantics (case, whitespace, collation), and which key a callback correlates to. | Pre-confirmation identity is the internal booking `_id`. `bookingReference` exists only on confirmed bookings and is unique via a partial index. Format is not defined here. | Define format, collation, and generation point; update the unique index definition (collation cannot be changed in place). |
@@ -52,7 +52,7 @@ These are technical choices, not resolutions of the product questions above:
 | DB-001 | Use MongoDB Atlas replica set or sharded cluster with multi-document transactions. | Approved architecture; required for atomic confirmation. |
 | DB-002 | Keep Better Auth default collection names (`user`, `session`, `account`, `verification`). | Avoid adapter mapping surprises; roles remain an additional field. |
 | DB-003 | Maintain exactly three application collections: `trains`, `bookings`, `payments`. `payments` is an idempotency/technical record, **not** a resolution of the domain `Payment` identity question. | Smallest structure that supports correctness. |
-| DB-004 | Store capacity as an immutable `capacity: 100` plus a mutable `confirmedCount` on each train document. | Makes oversell prevention a single-document atomic operation. |
+| DB-004 | Store a positive integer capacity set at train creation, immutable afterward, plus a mutable `confirmedCount` on each train document. | Makes oversell prevention a single-document atomic operation while allowing per-train capacity. |
 | DB-005 | Store one named ticket per passenger name as an embedded array in the booking; no ticket identity collection. | Matches domain VO-010 and the 1..* aggregate relationship. |
 | DB-006 | No availability cache, no search-result cache, no Redis. | Approved architecture; avoids stale availability. |
 | DB-007 | No seat holds, no holds collection, no hold-expiry job. | Approved product decision. |
@@ -66,8 +66,8 @@ These are technical choices, not resolutions of the product questions above:
 
 | Business invariant | Database mechanism |
 |---|---|
-| BINV-001 capacity fixed at 100 | `trains.capacity` stored as `100` and enforced by a collection validator; no update path changes it. |
-| BINV-002 confirmed tickets ≤ 100 | Atomic conditional increment of `trains.confirmedCount` at payment success; no other write path increments it. |
+| BINV-001 capacity set at creation | `trains.capacity` is a positive integer and no update path changes it. |
+| BINV-002 confirmed tickets ≤ train capacity | Atomic conditional increment of `trains.confirmedCount` at payment success; no other write path increments it. |
 | BINV-003 quantity within remaining seats | Server-side validation before checkout; advisory only. No database-level quota for pre-payment submissions. |
 | BINV-005 one name per ticket | `tickets` array length must equal `quantity`; enforced in the application before confirmation. |
 | BINV-006 advisory availability | Availability reads are derived from `confirmedCount`; confirmation never trusts a prior read. |
@@ -90,7 +90,7 @@ These are technical choices, not resolutions of the product questions above:
 | `session` | Better Auth adapter | Active login sessions | 0..* per user, expires |
 | `account` | Better Auth adapter | Credential/account records for Better Auth | 1 credential account per user in MVP |
 | `verification` | Better Auth adapter | Better Auth verification records | Used by adapter; no email verification flow in MVP |
-| `trains` | Application | Bookable train, schedule/route fields, fare, fixed capacity, confirmed count | Created/updated by staff only |
+| `trains` | Application | Bookable train, schedule/route fields, fare, capacity configured at creation, confirmed count | Created/updated by staff only |
 | `bookings` | Application | Booking lifecycle, names, quantity, status, reference, paid amount | Created by passenger flow; immutable once confirmed |
 | `payments` | Application | Technical idempotency and provider-success record | 1 per provider transaction |
 
@@ -125,7 +125,7 @@ erDiagram
         objectId _id PK
         string origin
         string destination
-        int capacity "fixed 100"
+        int capacity "positive integer; immutable after creation"
         int confirmedCount "mutable"
     }
     bookings {
@@ -173,7 +173,7 @@ erDiagram
 | Aspect | Design |
 |---|---|
 | Source of truth | `trains.confirmedCount` — number of tickets in confirmed bookings for that train. |
-| Capacity | `trains.capacity`, fixed at `100`; immutable. |
+| Capacity | `trains.capacity`, configured per train at creation; immutable afterward. |
 | Remaining seats | Derived: `capacity - confirmedCount`. Not stored as a separate counter, so it cannot drift. |
 | Pre-payment display | Computed from the same counter; advisory only. No hold, no decrement at submission. |
 | Confirmation write | One atomic conditional update on the train document: increment `confirmedCount` by `quantity` only if the resulting count is `<= capacity`. |

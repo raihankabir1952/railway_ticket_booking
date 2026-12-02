@@ -42,7 +42,7 @@ The MVP domain excludes:
 | ID | Entity | Responsibility | SRS basis |
 |---|---|---|---|
 | ENT-001 | `Account` | Represents a registered user with one role. | FR-001, FR-002, ROLE-001–003 |
-| ENT-002 | `Train` | Represents a bookable train with schedule, origin/destination pair, fare, and fixed capacity. | FR-006, FR-020–FR-022 |
+| ENT-002 | `Train` | Represents a bookable train with schedule, origin/destination pair, fare, and capacity configured at creation. | FR-006, FR-020–FR-022 |
 | ENT-003 | `Booking` | Represents a passenger’s ticket request and its confirmation outcome. | FR-004, FR-009–FR-013, FR-015 |
 | ENT-004 | `Payment` | Represents the payment outcome associated with a booking. Exact identity is unresolved. | FR-014, FR-015, AMB-002 |
 
@@ -55,7 +55,7 @@ The MVP domain excludes:
 | VO-003 | `RouteKey` | MVP route concept: origin plus destination only. It is not a full path topology. | FR-005, FR-006 |
 | VO-004 | `Schedule` | Departure time, arrival time, and Bangladesh timezone context. Date binding is unresolved. | FR-006, FR-007, FR-020, DAMB-001 |
 | VO-005 | `Money` | An amount expressed in BDT. | FR-008, FR-017, CON-006 |
-| VO-006 | `SeatInventory` | Count-based inventory: capacity 100 and confirmed count. Remaining seats = 100 − confirmed tickets. | FR-013, NFR-001, AMB-005 resolved |
+| VO-006 | `SeatInventory` | Count-based inventory: per-train capacity set at creation and confirmed count. Remaining seats = capacity − confirmed tickets. | FR-013, NFR-001, AMB-005 resolved |
 | VO-007 | `TicketQuantity` | Number of tickets requested in a booking. Valid range is 1 to remaining seats. | FR-009 |
 | VO-008 | `PassengerName` | One name attached to one ticket. Validation rules are deferred. | FR-010, AMB-012 |
 | VO-009 | `BookingReference` | Reference assigned to a confirmed booking. Format is deferred. | FR-016, AMB-007 |
@@ -94,7 +94,7 @@ These concepts are **not part of the MVP model**.
 | REL-003 | `Booking` selects `Train` | 1 booking → 1 train | A booking is for one train. |
 | REL-004 | `Train` has `RouteKey` | 1 train → 1 route key | MVP route is origin/destination only. |
 | REL-005 | `Train` has `Schedule` | 1 train → 1 schedule | Schedule times are shown in Bangladesh timezone. |
-| REL-006 | `Train` has `SeatInventory` | 1 train → 1 inventory | Inventory enforces fixed capacity of 100. |
+| REL-006 | `Train` has `SeatInventory` | 1 train → 1 inventory | Inventory enforces the train's configured immutable capacity. |
 | REL-007 | `Booking` contains `Ticket` | 1 booking → 1..* tickets | One ticket per passenger name. |
 | REL-008 | `Booking` has `BookingReference` | 1 confirmed booking → 1 reference | Reference is assigned on confirmation. |
 | REL-009 | `Booking` associates with `Payment` | 1 booking → 0..1 payment | Payment identity is unresolved. |
@@ -325,14 +325,14 @@ These are domain responsibilities, not technical components.
 | DSVC-007 | `TicketIssuanceService` | Produce one ticket value per passenger name within a confirmed booking. | FR-010, VO-010 |
 | DSVC-008 | `ConfirmationEmailService` | Generate confirmation email content from confirmed booking data. Failure handling is deferred. | FR-017, NFR-006, AMB-003 |
 | DSVC-009 | `AccessControlService` | Enforce role permissions for booking, history, train management, and user/role management. | PERM-001–013, FR-025 |
-| DSVC-010 | `TrainManagementService` | Create and update train schedule fields and fare while keeping capacity fixed at 100. | FR-020–FR-022 |
+| DSVC-010 | `TrainManagementService` | Create trains with a configured capacity; update schedule fields and fare while preserving capacity. | FR-020–FR-022 |
 | DSVC-011 | `UserRoleService` | Create users and change roles according to admin permission. | FR-024 |
 
 ### 4.2 Domain events
 
 | ID | Event | Meaning |
 |---|---|---|
-| DEVT-001 | `TrainCreated` | A train was created with schedule, route key, fare, and fixed capacity. |
+| DEVT-001 | `TrainCreated` | A train was created with schedule, route key, fare, and configured capacity. |
 | DEVT-002 | `TrainScheduleUpdated` | A train’s schedule fields or fare were updated. |
 | DEVT-003 | `PaymentSuccessReceived` | Provider-reported success was received for a payment. |
 | DEVT-004 | `AvailabilityCheckedAtPayment` | Current availability was evaluated after payment success. |
@@ -509,10 +509,10 @@ classDiagram
 | Passenger | A user role that can book and view own bookings. |
 | Operator | A staff role that can manage trains and view all bookings. |
 | Admin | A staff role that can manage users/roles and has full staff visibility. |
-| Train | A bookable train with schedule, route key, fare, and fixed capacity. Exact dated-service identity is deferred. |
+| Train | A bookable train with schedule, route key, fare, and configured capacity. Exact dated-service identity is deferred. |
 | RouteKey | The MVP route concept: origin plus destination. It is not a full route path. |
 | Schedule | Departure and arrival times displayed in Bangladesh timezone. |
-| Seat inventory | Count-based capacity of 100 and confirmed ticket count. |
+| Seat inventory | Count-based configured capacity and confirmed ticket count. |
 | Remaining seats | Capacity minus confirmed tickets. Displayed before payment but not guaranteed. |
 | Booking | A passenger’s ticket request and its state up to confirmation or refund notice. |
 | Ticket | One named proof of booking within a booking. No seat or class is assigned. |

@@ -57,14 +57,14 @@ export default function AdminUsersPage() {
   }
 
   return (
-    <main className="min-h-[calc(100vh-85px)] bg-[#f4f7f8]">
+    <main className="min-h-[calc(100vh-85px)] bg-[#F4F7FA]">
       <div className="mx-auto w-full max-w-7xl px-4 py-9 sm:px-6 sm:py-12 lg:px-8">
         <header className="mb-8 flex items-center gap-4">
-          <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#142B45] text-[#35C77A]">
+          <div className="grid size-12 shrink-0 place-items-center rounded-xl border border-[#35C77A]/20 bg-[#35C77A]/10 text-[#142B45]">
             <UsersRound aria-hidden="true" size={23} strokeWidth={1.8} />
           </div>
           <div>
-            <p className="text-sm font-medium text-[#142B45]/65">
+            <p className="text-sm font-medium text-[#64748B]">
               Administration
             </p>
             <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-[#142B45] sm:text-3xl">
@@ -75,7 +75,7 @@ export default function AdminUsersPage() {
 
         <section
           aria-labelledby="users-list-heading"
-          className="overflow-hidden rounded-2xl border border-[#142B45]/10 bg-white shadow-sm"
+          className="overflow-hidden rounded-xl border border-[#142B45]/10 bg-white shadow-[0_1px_3px_rgba(20,43,69,0.06)]"
         >
           <div className="flex min-h-16 items-center justify-between gap-4 border-b border-[#142B45]/10 px-5 py-4 sm:px-6">
             <h2
@@ -85,7 +85,7 @@ export default function AdminUsersPage() {
               User directory
             </h2>
             {pageState.status === "success" && (
-              <span className="rounded-full bg-[#eef7f2] px-3 py-1 text-sm font-medium text-[#236342]">
+              <span className="rounded-full bg-[#35C77A]/15 px-3 py-1 text-sm font-medium text-[#142B45]">
                 {pageState.users.length}{" "}
                 {pageState.users.length === 1 ? "user" : "users"}
               </span>
@@ -118,7 +118,7 @@ export default function AdminUsersPage() {
               <h3 className="mt-4 font-semibold text-[#142B45]">
                 Users could not be loaded
               </h3>
-              <p className="mt-1 max-w-md text-sm leading-6 text-slate-600">
+              <p className="mt-1 max-w-md text-sm leading-6 text-[#64748B]">
                 {pageState.message}
               </p>
               <Button

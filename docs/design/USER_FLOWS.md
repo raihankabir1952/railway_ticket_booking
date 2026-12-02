@@ -243,7 +243,7 @@ flowchart TD
 
     T1 --> T2[Create or update train]
     T2 --> T3[Enter required train fields]
-    T3 --> T4[Capacity fixed at 100]
+    T3 --> T4[Enter positive integer capacity]
     T4 --> T5{Save accepted?}
     T5 -- Yes --> T6[Train saved]
     T5 -- No --> T7[Validation deferred]

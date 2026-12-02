@@ -13,13 +13,13 @@
 |---|---|---|
 | BR-001 | Enable passengers to find trains and book tickets without staff assistance. | Passenger self-service booking |
 | BR-002 | Allow passengers to buy multiple tickets in one booking, with no per-person ticket limit. | Multi-ticket booking |
-| BR-003 | Protect train capacity at a fixed maximum of 100 tickets per train. | No overselling |
+| BR-003 | Protect each train's configured seat capacity. | No overselling |
 | BR-004 | Collect one passenger name for each ticket, including tickets bought for other people. | Named tickets |
 | BR-005 | Accept online payment through SSLCommerz in BDT. | Online payment |
 | BR-006 | Confirm a booking only after successful payment and available capacity. | Reliable confirmation |
 | BR-007 | Send booking confirmation by email to the registered email address. | Proof of booking |
 | BR-008 | Provide separate passenger, operator, and admin capabilities. | Role-based operation |
-| BR-009 | Let operator/admin staff create and maintain train schedules and fixed fares. | Train management |
+| BR-009 | Let operator/admin staff create trains with a capacity and maintain schedules and fixed fares. | Train management |
 | BR-010 | Let operator/admin staff view bookings. | Staff visibility |
 | BR-011 | Exclude cancellation, refund workflow, waitlist, seat class, seat selection, seat holds, and automatic refunds from MVP. | Simple MVP scope |
 | BR-012 | Show a clear refund notice when payment succeeds but tickets are no longer available. | Paid-but-unconfirmed handling |
@@ -86,7 +86,7 @@
 | FR-010 | The system shall require exactly one passenger name per selected ticket before the booking can be submitted. |
 | FR-011 | When provider-reported payment success is received, the system shall re-check current seat availability for the selected train. |
 | FR-012 | If current availability is sufficient, the system shall confirm the booking; if it is not sufficient, the system shall not confirm the booking and shall show the approved refund message. |
-| FR-013 | The system shall prevent confirmed tickets for a train from exceeding 100. |
+| FR-013 | The system shall prevent confirmed tickets for a train from exceeding that train's configured capacity. |
 
 ### 3.4 Payment and confirmation
 
@@ -116,9 +116,9 @@
 
 | ID | Requirement |
 |---|---|
-| FR-020 | An Operator or Admin shall be able to create a train using train name/number, origin, destination, departure time, arrival time, and fare. |
+| FR-020 | An Operator or Admin shall be able to create a train using train name/number, origin, destination, departure time, arrival time, fare, and a positive integer capacity. |
 | FR-021 | An Operator or Admin shall be able to update train schedule fields and fare. |
-| FR-022 | The system shall set train capacity to 100 at creation and reject any later capacity change. |
+| FR-022 | The system shall save the submitted positive integer capacity at creation and reject any later capacity change. |
 | FR-023 | An Operator or Admin shall be able to view all bookings. |
 | FR-024 | An Admin shall be able to create users and change user roles. |
 | FR-025 | The system shall enforce PERM-001 through PERM-013 for every capability, regardless of how the capability is accessed. |
@@ -138,7 +138,7 @@
 
 | ID | Requirement | Measurement |
 |---|---|---|
-| NFR-001 | The confirmed ticket count for any train shall never exceed 100. | Concurrent successful payment confirmations for one train result in at most 100 confirmed tickets. |
+| NFR-001 | The confirmed ticket count for any train shall never exceed that train's configured capacity. | Concurrent successful payment confirmations for one train result in a confirmed count no greater than its capacity. |
 | NFR-002 | Every restricted capability shall be denied to users without the permission defined in PERM-001 through PERM-013. | Unauthorized attempts return an access-denied result and expose no restricted booking data. |
 | NFR-003 | All displayed train times shall conform to Bangladesh timezone. | Search results, booking confirmation, email, and booking history show times aligned with Bangladesh timezone. |
 | NFR-004 | All displayed and charged monetary amounts shall be in BDT. | Search results, checkout, confirmation email, and booking history show BDT. |
@@ -159,7 +159,7 @@
 
 | ID | Constraint |
 |---|---|
-| CON-001 | Train capacity is fixed at 100 seats and is not editable. |
+| CON-001 | Train capacity is a positive integer supplied at creation and is not editable afterward. |
 | CON-002 | No seat hold exists in MVP. |
 | CON-003 | Fare is fixed per train. |
 | CON-004 | No seat class or seat number exists in MVP. |
@@ -182,7 +182,7 @@
 | EX-003 | The number of passenger names does not equal ticket quantity. | The booking cannot be submitted until the counts match. |
 | EX-004 | Payment succeeds but seats are no longer available. | No booking is confirmed; the approved refund message is shown; refund is manual and outside the application. |
 | EX-005 | A user without permission attempts a restricted capability. | Access is denied and restricted booking data is not shown. |
-| EX-006 | Staff attempt to change train capacity. | The change is rejected because capacity is fixed at 100. |
+| EX-006 | Staff attempt to change train capacity after creation. | The change is rejected because capacity is immutable after creation. |
 | EX-007 | Staff attempt to cancel, refund, waitlist, manually amend, or manually create a booking. | The capability is unavailable in MVP. |
 | EX-008 | Payment fails, is cancelled at the gateway, or returns an uncertain status. | Exact user-facing behavior is deferred to a future version. |
 | EX-009 | Confirmation email delivery fails. | Retry and fallback behavior are deferred to a future version. |
@@ -236,7 +236,7 @@
 | AC-US-003-01 | The passenger can select a ticket quantity from 1 up to the displayed remaining seats. | FR-009 |
 | AC-US-003-02 | The system requires one passenger name per selected ticket. | FR-010 |
 | AC-US-003-03 | No seat hold is created before payment. | FR-029 |
-| AC-US-003-04 | No booking can cause confirmed tickets for a train to exceed 100. | FR-013, NFR-001 |
+| AC-US-003-04 | No booking can cause confirmed tickets for a train to exceed its configured capacity. | FR-013, NFR-001 |
 
 ### US-004 — Pay and confirm or show refund notice
 
@@ -271,7 +271,7 @@
 |---|---|---|
 | AC-US-007-01 | Operator/Admin can create a train with required fields. | FR-020 |
 | AC-US-007-02 | Operator/Admin can update schedule fields and fare. | FR-021 |
-| AC-US-007-03 | Capacity is fixed at 100 and cannot be changed. | FR-022 |
+| AC-US-007-03 | Capacity is set per train at creation and cannot be changed afterward. | FR-022 |
 
 ### US-008 — View all bookings
 
@@ -310,7 +310,7 @@ The MVP includes requirements supporting:
 - Public train search
 - Multi-ticket booking with passenger names
 - Payment-time availability confirmation
-- Fixed capacity of 100 per train
+- Positive integer capacity configured per train at creation and immutable afterward
 - SSLCommerz payment in BDT
 - Confirmed bookings with booking references
 - Confirmation email
