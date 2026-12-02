@@ -5,6 +5,7 @@ import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import Navbar from "@/components/layout/Navbar"
 import { cn } from "@/lib/utils"
+import { Toaster } from "sonner";
 
 const geist = Geist({
   subsets: ["latin"],
@@ -46,6 +47,11 @@ export default function RootLayout({
         >
           <Navbar />
           {children}
+          <Toaster
+            position="top-center"
+            richColors
+            closeButton
+          />
         </ThemeProvider>
       </body>
     </html>

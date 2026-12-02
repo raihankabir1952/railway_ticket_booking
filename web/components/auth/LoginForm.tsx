@@ -1,6 +1,8 @@
 
 "use client"
-
+import { useRouter } from "next/navigation"
+import { authClient } from "@/lib/auth-client"
+import { toast } from "sonner"
 import Image from "next/image"
 import Link from "next/link"
 import { useState, type FormEvent } from "react"
@@ -14,22 +16,39 @@ import {
 } from "lucide-react"
 
 export default function LoginForm() {
-  const [showPassword, setShowPassword] = useState(false)
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  const [showPassword, setShowPassword] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+  const router = useRouter()
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
 
     const formData = new FormData(e.currentTarget)
 
-    const email = formData.get("email")
-    const password = formData.get("password")
+    const email = formData.get("email")?.toString() ?? ""
+    const password = formData.get("password")?.toString() ?? ""
 
-    console.log("Login Information:", {
-      email,
-      password,
-    })
+    setIsLoading(true)
 
-    alert("Login UI is working. Authentication will be connected later.")
+    try {
+      const { error } = await authClient.signIn.email({
+        email,
+        password,
+      })
+
+      if (error) {
+        toast.error(error.message)
+        return
+      }
+
+      toast.success("Login successful!")
+      router.push("/")
+    } catch (error) {
+      toast.error("Something went wrong!")
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   const inputClass =
@@ -239,14 +258,17 @@ export default function LoginForm() {
               {/* Submit */}
               <button
                 type="submit"
-                className="group flex w-full items-center justify-center gap-2 rounded-xl bg-[#142B45] py-3.5 text-sm font-semibold text-white transition hover:bg-[#1d3b5b] hover:shadow-lg hover:shadow-[#142B45]/20"
+                disabled={isLoading}
+                className="group flex w-full items-center justify-center gap-2 rounded-xl bg-[#142B45] py-3.5 text-sm font-semibold text-white transition hover:bg-[#1d3b5b] hover:shadow-lg hover:shadow-[#142B45]/20 disabled:cursor-not-allowed disabled:opacity-70"
               >
-                Sign In
+                {isLoading ? "Signing In..." : "Sign In"}
 
-                <ArrowRight
-                  size={18}
-                  className="transition-transform group-hover:translate-x-1"
-                />
+                {!isLoading && (
+                  <ArrowRight
+                    size={18}
+                    className="transition-transform group-hover:translate-x-1"
+                  />
+                )}
               </button>
             </form>
 

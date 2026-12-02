@@ -6,6 +6,7 @@ import Link from "next/link"
 import { useState, type FormEvent } from "react"
 import { authClient } from "@/lib/auth-client"
 import { toast } from "sonner"
+import { useRouter } from "next/navigation"
 
 import {
   ArrowRight,
@@ -20,50 +21,51 @@ import {
 export default function RegisterForm() {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
-  const [error, setError] = useState("")
+  const [isLoading, setIsLoading] = useState(false)
+  const router = useRouter()
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
+const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+  e.preventDefault();
 
-    const formData = new FormData(e.currentTarget)
-    const name = formData.get("name")?.toString().trim() ?? ""
-    const email = formData.get("email")?.toString().trim() ?? ""
-    const phoneNumber = formData.get("phone")?.toString().trim() ?? ""
-    const password = formData.get("password")?.toString() ?? ""
-    const confirmPassword = formData.get("confirmPassword")?.toString() ?? ""
+  const formData = new FormData(e.currentTarget);
 
-    setError("")
+  const name = formData.get("name")?.toString().trim() ?? "";
+  const email = formData.get("email")?.toString().trim() ?? "";
+  const phoneNumber = formData.get("phone")?.toString().trim() ?? "";
+  const password = formData.get("password")?.toString() ?? "";
+  const confirmPassword = formData.get("confirmPassword")?.toString() ?? "";
 
-    if (password !== confirmPassword) {
-      const message = "Passwords do not match."
-      setError(message)
-      toast.error(message)
-      return
-    }
-
-    try {
-      const { error } = await authClient.signUp.email({
-        name,
-        email,
-        password,
-        phoneNumber,
-      })
-
-      if (error) {
-        const message = error.message ?? "Registration failed."
-        setError(message)
-        toast.error(message)
-        return
-      }
-
-      toast.success("Registration successful!")
-    } catch (error) {
-      console.error("Registration failed:", error)
-      const message = "Something went wrong!"
-      setError(message)
-      toast.error(message)
-    }
+  if (password !== confirmPassword) {
+    toast.error("Passwords do not match.");
+    return;
   }
+
+  setIsLoading(true);
+
+  try {
+    const { error } = await authClient.signUp.email({
+      name,
+      email,
+      password,
+      phoneNumber,
+    });
+
+    if (error) {
+      toast.error(error.message || "Registration failed.");
+      return;
+    }
+
+    toast.success("Registration successful!");
+    
+    router.push("/");
+
+  } catch (error) {
+    console.error("Registration failed:", error);
+    toast.error("Something went wrong!");
+  } finally {
+    setIsLoading(false);
+  }
+};
 
   const inputClass =
     "w-full rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm text-[#142B45] outline-none transition placeholder:text-slate-400 focus:border-[#35C77A] focus:bg-white focus:ring-4 focus:ring-[#35C77A]/10"
@@ -72,7 +74,7 @@ export default function RegisterForm() {
     <main className="min-h-screen bg-[#F7F9FC] p-4 md:p-6">
       <div className="mx-auto grid min-h-[calc(100vh-48px)] max-w-7xl overflow-hidden rounded-[28px] bg-white shadow-xl shadow-slate-200/60 lg:grid-cols-2">
 
-        {/* Left visual panel */}
+        {/* Left visual panel  */}
         <section className="relative hidden min-h-[750px] overflow-hidden bg-[#142B45] lg:block">
           <Image
             src="/images/register-train.jpg"
@@ -280,16 +282,23 @@ export default function RegisterForm() {
                 </div>
               </div>
 
-              {error && (
+              {/* {error && (
                 <p className="text-sm font-medium text-red-500">{error}</p>
-              )}
+              )} */}
 
               <button
                 type="submit"
-                className="group flex w-full items-center justify-center gap-2 rounded-xl bg-[#142B45] py-3.5 text-sm font-semibold text-white transition hover:bg-[#1d3b5b] hover:shadow-lg hover:shadow-[#142B45]/20"
+                disabled={isLoading}
+                className="group flex w-full items-center justify-center gap-2 rounded-xl bg-[#142B45] py-3.5 text-sm font-semibold text-white transition hover:bg-[#1d3b5b] hover:shadow-lg hover:shadow-[#142B45]/20 disabled:cursor-not-allowed disabled:opacity-70"
               >
-                Create Account
-                <ArrowRight size={18} className="transition-transform group-hover:translate-x-1" />
+                {isLoading ? "Creating Account..." : "Create Account"}
+
+                {!isLoading && (
+                  <ArrowRight
+                    size={18}
+                    className="transition-transform group-hover:translate-x-1"
+                  />
+                )}
               </button>
             </form>
 
