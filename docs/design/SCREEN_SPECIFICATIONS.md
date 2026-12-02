@@ -260,9 +260,9 @@ flowchart LR
 | Entry points | SCR-014 |
 | Primary content | Train name/number, origin, destination, departure time, arrival time, fare, and positive integer capacity on creation. |
 | User actions | Create train with capacity; update schedule/fare; save. |
-| System response | Saves the configured capacity at creation and rejects capacity changes afterward. |
+| System response | Saves capacity at creation and accepts Operator updates that do not reduce it below confirmed tickets. |
 | Success state | Train created or updated. |
-| Error states | Invalid capacity; later capacity changes rejected; other field validation deferred under AMB-012. |
+| Error states | Invalid capacity, insufficient capacity for confirmed tickets, duplicate number, or route/fare changes when bookings exist; other field validation deferred under AMB-012. |
 
 ### SCR-016 — Booking Administration
 

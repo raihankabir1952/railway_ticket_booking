@@ -18,7 +18,7 @@
 | Priority | `P0` = MVP/release gate or critical correctness; `P1` = required for MVP scope; `P2` = quality/optimization after core MVP is working. Priorities are proposed, not approved. |
 | Effort | Relative size classes only: `XS=1`, `S=2`, `M=3`, `L=5`, `XL=8` **relative points**. These are uncalibrated planning assumptions, not hours or days. See `TASK_BREAKDOWN.md` section 2 for estimation assumptions. |
 | Assumptions | Prefix `PLAN-A-nn` for stated working assumptions; `PLAN-D-nn` for unresolved decisions that must be settled by a named owner. |
-| Out of MVP | Holds, cancellation, refund workflow, automatic refund, in-app refund tracking, waitlist, seat class/number/coach, route topology, manual staff booking creation/amendment, capacity editing. No implementation task is created for these. |
+| Out of MVP | Holds, cancellation, refund workflow, automatic refund, in-app refund tracking, waitlist, seat class/number/coach, route topology, manual staff booking creation/amendment. No implementation task is created for these. |
 
 ---
 
@@ -90,9 +90,9 @@
 
 **Objective:** Let staff maintain trains and let anyone search trains with advisory remaining seats, Bangladesh times and BDT fares.
 
-**In scope:** `trains` model with positive integer capacity set at creation, immutable afterward, and authoritative `confirmedCount`; staff create/update API; public search/detail/availability reads; derived `remainingSeats`; provisional sort allowlist; search/detail/staff screens SCR-001–003 and SCR-013–016.
+**In scope:** `trains` model with positive integer capacity and authoritative `confirmedCount`; Operator-owned train updates with capacity and booking-integrity guards; public search/detail/availability reads; derived `remainingSeats`; provisional sort allowlist; search/detail/staff screens SCR-001–003 and SCR-013–016.
 
-**Not in scope:** dated-service lifecycle until `PLAN-D-01` is resolved; stations collection; stops/segments/coaches/seats; capacity editing after creation; availability cache; final search validation/empty-state product rules (AMB-004 deferred).
+**Not in scope:** dated-service lifecycle until `PLAN-D-01` is resolved; stations collection; stops/segments/coaches/seats; availability cache; final search validation/empty-state product rules (AMB-004 deferred).
 
 **Requirements addressed:** FR-003, FR-005–FR-008, FR-020–FR-022; NFR-003/NFR-004/NFR-008; PERM-001/PERM-007/PERM-008; BINV-001/BINV-006/BINV-017; CON-001/CON-003/CON-006/CON-007; AC-UC-003/004/011/012 series.
 
@@ -104,7 +104,7 @@
 
 **Deliverables:** train APIs and repositories, availability read endpoint, public and staff screens, search indexes.
 
-**DoD:** all required train fields render with Bangladesh time and BDT; remaining seats are derived and marked advisory; capacity changes are rejected with `403 CAPACITY_CHANGE_FORBIDDEN`; no write path mutates `confirmedCount` except the payment-success transaction.
+**DoD:** all required train fields render with Bangladesh time and BDT; remaining seats are derived and marked advisory; train capacity updates cannot drop below confirmedCount; no write path mutates `confirmedCount` except the payment-success transaction.
 
 ---
 

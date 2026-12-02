@@ -74,8 +74,9 @@ paths:
       operationId: createTrain
       summary: Create a train (Operator or Admin)
       description: |
-        A positive integer capacity is required at creation and is immutable
-        afterward. The server initializes `confirmedCount` to zero.
+        A positive integer capacity is required at creation. The server
+        initializes `confirmedCount` to zero; only the owning Operator may
+        change capacity afterward, and not below confirmedCount.
       x-module: catalog
       requestBody:
         required: true
@@ -101,6 +102,61 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /trains/my-trains:
+    get:
+      tags: [TrainManagement]
+      operationId: getMyTrains
+      summary: List trains owned by the authenticated Operator
+      description: |
+        Returns only trains whose operatorId matches the authenticated
+        Operator's session user id, newest first. Admin and Passenger sessions
+        are forbidden. Query and body operator identifiers are not accepted.
+      x-module: catalog
+      responses:
+        '200':
+          description: Operator-owned trains
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyTrainsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /trains/my-trains/{trainId}:
+    get:
+      tags: [TrainManagement]
+      operationId: getMyTrainDetails
+      summary: Read details for an Operator-owned train
+      description: |
+        Returns the train only when both its id and session-derived operatorId
+        match. Admin and Passenger sessions are forbidden. The current Train
+        model has one origin, one destination, and one route fare; status and
+        intermediate stations are not represented.
+      x-module: catalog
+      parameters:
+        - $ref: '#/components/parameters/TrainId'
+      responses:
+        '200':
+          description: Operator-owned train details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperatorTrainDetailsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -132,12 +188,13 @@ paths:
     patch:
       tags: [TrainManagement]
       operationId: updateTrain
-      summary: Update train schedule fields and fare (Operator or Admin)
+      summary: Update an owned train (Operator only)
       description: |
-        Only `name`, `number`, `origin`, `destination`, `departureTime`,
-        `arrivalTime`, and `fare` may be changed. Capacity is immutable after
-        creation; supplying `capacity` or `confirmedCount` is rejected with
-        `403 CAPACITY_CHANGE_FORBIDDEN`.
+        Updates the train only when both its id and session-derived operatorId
+        match. Editable fields are name, number, origin, destination,
+        departureTime, arrivalTime, capacity, and fare. Capacity must not be
+        below confirmedCount. Route or fare changes are rejected when bookings
+        exist. Server-owned fields cannot be supplied.
       x-module: catalog
       parameters:
         - $ref: '#/components/parameters/TrainId'
@@ -156,7 +213,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TrainDetail'
+                $ref: '#/components/schemas/TrainUpdateResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -165,8 +222,41 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [TrainManagement]
+      operationId: deleteOwnedTrain
+      summary: Delete an owned train without booking history
+      description: |
+        Only the owning Operator may delete a train. Any booking record that
+        references it blocks deletion; booking and payment history is never
+        deleted. Schedule fields are embedded in the train; there is no
+        separate schedules collection in the current data model.
+      x-module: catalog
+      parameters:
+        - $ref: '#/components/parameters/TrainId'
+      responses:
+        '200':
+          description: Train deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainDeleteResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -676,13 +766,6 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
-      examples:
-        capacity:
-          value:
-            error:
-              code: CAPACITY_CHANGE_FORBIDDEN
-              message: Train capacity cannot be changed after creation.
-              requestId: req_01J8ZS4K2N
     NotFound:
       description: Resource absent, or passenger requesting another user's booking
       content:
@@ -690,7 +773,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Conflict:
-      description: Idempotency reuse, availability conflict, or terminal-state conflict
+      description: Idempotency reuse, availability conflict, duplicate train number, capacity conflict, booking conflict, or terminal-state conflict
       content:
         application/json:
           schema:
@@ -779,7 +862,10 @@ components:
                 - UNAUTHENTICATED
                 - PROVIDER_VERIFICATION_FAILED
                 - FORBIDDEN
-                - CAPACITY_CHANGE_FORBIDDEN
+                - DUPLICATE_TRAIN_NUMBER
+                - CAPACITY_CONFLICT
+                - BOOKING_CONFLICT
+                - TRAIN_HAS_DEPENDENCIES
                 - NOT_FOUND
                 - METHOD_NOT_ALLOWED
                 - IDEMPOTENCY_KEY_REUSE
@@ -847,7 +933,7 @@ components:
         capacity:
           type: integer
           minimum: 1
-          description: Capacity configured at creation; immutable afterward.
+          description: Configured at creation; only the owning Operator may update it, not below confirmedCount.
         remainingSeats:
           type: integer
           minimum: 0
@@ -876,6 +962,64 @@ components:
             advisory:
               type: boolean
               enum: [true]
+    MyTrainDetail:
+      allOf:
+        - $ref: '#/components/schemas/TrainDetail'
+        - type: object
+          required: [operatorId]
+          properties:
+            operatorId:
+              type: string
+              description: Owner id derived from the authenticated Operator session.
+    MyTrainsResponse:
+      type: object
+      required: [message, data]
+      properties:
+        message:
+          type: string
+          enum: [My trains retrieved successfully]
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MyTrainDetail'
+    OperatorTrainDetails:
+      allOf:
+        - $ref: '#/components/schemas/TrainDetail'
+        - type: object
+          required: [timezone, confirmedCount]
+          properties:
+            timezone:
+              type: string
+              enum: [Asia/Dhaka]
+            confirmedCount:
+              type: integer
+              minimum: 0
+              description: Number of confirmed seats; never accepted from clients.
+    OperatorTrainDetailsResponse:
+      type: object
+      required: [message, data]
+      properties:
+        message:
+          type: string
+          enum: [Train details retrieved successfully]
+        data:
+          $ref: '#/components/schemas/OperatorTrainDetails'
+    TrainUpdateResponse:
+      type: object
+      required: [message, data]
+      properties:
+        message:
+          type: string
+          enum: [Train updated successfully]
+        data:
+          $ref: '#/components/schemas/TrainDetail'
+    TrainDeleteResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          enum: [Train deleted successfully]
     Availability:
       type: object
       required: [trainId, capacity, remainingSeats, advisory, note]
@@ -1073,7 +1217,7 @@ components:
       type: object
       minProperties: 1
       additionalProperties: false
-      description: Only schedule fields and fare are mutable; capacity and confirmed count cannot be changed after creation.
+      description: Partial editable train fields. Only the owning Operator may update; protected fields are not accepted.
       properties:
         name:
           type: string
@@ -1096,13 +1240,12 @@ components:
         capacity:
           type: integer
           minimum: 1
-          readOnly: true
-          description: Configured at creation and immutable afterward. Supplying it in a request returns 403 CAPACITY_CHANGE_FORBIDDEN.
+          description: Must be greater than or equal to confirmedCount.
         confirmedCount:
           type: integer
           minimum: 0
           readOnly: true
-          description: Server-owned counter. Supplying it in a request returns 403 CAPACITY_CHANGE_FORBIDDEN.
+          description: Server-owned counter. Supplying it in a request is rejected.
     CreateAdminUserRequest:
       type: object
       required: [name, email, password, role]

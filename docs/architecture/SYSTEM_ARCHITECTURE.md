@@ -241,9 +241,10 @@ Requirements:
 | Booking | Passenger role required |
 | Own booking history | Passenger ownership check required |
 | All bookings | Operator or Admin role required |
-| Train management | Operator or Admin role required |
+| Train creation | Operator or Admin role required |
+| Train updates | Owning Operator role required; capacity cannot be lowered below confirmed tickets |
 | User/role management | Admin role required |
-| Capacity change | Denied to all roles |
+| Capacity change | Owning Operator only, guarded by confirmedCount |
 
 ### 8.3 Open operational issue
 

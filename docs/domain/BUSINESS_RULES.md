@@ -19,7 +19,7 @@ Rules that depend on deferred ambiguities are not defined as MVP rules. They are
 
 | ID | Business invariant | Verification condition | SRS basis |
 |---|---|---|---|
-| BINV-001 | Each train has a positive integer capacity set at creation. | The submitted capacity is saved; every later attempt to change it is rejected. | FR-022, CON-001 |
+| BINV-001 | Each train has a positive integer capacity no lower than its confirmed ticket count. | Capacity is validated at creation and every update; a value below confirmedCount is rejected. | FR-022, CON-001 |
 | BINV-002 | Confirmed tickets for a train shall never exceed that train's capacity. | After any confirmation, confirmed ticket count for that train is ≤ its configured capacity. | FR-013, NFR-001 |
 | BINV-003 | Ticket quantity shall be between 1 and displayed remaining seats. | A booking with quantity 0, negative quantity, or quantity greater than displayed remaining seats is rejected before payment. | FR-009 |
 | BINV-004 | There is no per-person ticket limit. | A passenger is not rejected solely because of prior purchases. Quantity is constrained only by remaining seats. | CON-005 |
@@ -35,7 +35,7 @@ Rules that depend on deferred ambiguities are not defined as MVP rules. They are
 | BINV-014 | A passenger shall view only their own bookings. | A passenger cannot see another account’s booking records. | FR-018 |
 | BINV-015 | Operator and Admin shall view all bookings. | Operator/Admin booking views include all bookings. | FR-023 |
 | BINV-016 | Only Admin shall manage users and roles. | Passenger and Operator attempts to create users or change roles are denied. | FR-024, FR-025 |
-| BINV-017 | Operator and Admin may create and update train schedule fields and fare. | Passenger attempts to create or update trains are denied. | FR-020, FR-021 |
+| BINV-017 | Operator and Admin may create trains; an Operator may update only a train they own. | Passenger/Admin update attempts and cross-Operator updates are denied. | FR-020, FR-021 |
 | BINV-018 | Staff shall not manually create or amend bookings. | No Operator or Admin flow can create or modify a booking. | FR-028 |
 | BINV-019 | Cancellation, refund workflow, and waitlist are unavailable in MVP. | No user role has access to those capabilities. | FR-026 |
 | BINV-020 | Seat class and seat number selection are unavailable in MVP. | Booking flow offers no class field and no seat-number field. | FR-027 |
@@ -107,8 +107,8 @@ flowchart TD
 | Book tickets | Passenger | Denied |
 | View own bookings | Passenger | Denied |
 | View all bookings | Operator, Admin | Denied |
-| Create/update trains and fares | Operator, Admin | Denied |
-| Change train capacity | None | Denied |
+| Create trains | Operator, Admin | Denied |
+| Update own train, including capacity | Operator | Denied |
 | Manage users and roles | Admin | Denied |
 | Manually create/amend bookings | None | Denied |
 | Cancel/refund workflow/waitlist | None | Denied |

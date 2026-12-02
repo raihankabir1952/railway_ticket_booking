@@ -56,5 +56,13 @@ export const requireTrainStaff = async (
   next();
 };
 
+trainRouter.get("/my-trains", requireTrainStaff, trainController.getMyTrains);
+trainRouter.get(
+  "/my-trains/:id",
+  requireTrainStaff,
+  trainController.getMyTrainDetails,
+);
+trainRouter.delete("/:id", requireTrainStaff, trainController.deleteTrain);
+trainRouter.patch("/:id", requireTrainStaff, trainController.updateTrain);
 trainRouter.get("/", trainController.getAllTrains);
 trainRouter.post("/", requireTrainStaff, trainController.createTrain);

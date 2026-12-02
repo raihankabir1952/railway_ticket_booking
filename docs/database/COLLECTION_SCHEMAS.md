@@ -122,7 +122,7 @@ Represents a bookable train with schedule/route fields, fixed fare, capacity con
 | `arrivalTime` | string | Yes | Yes | Local time string such as `"17:45"` in Asia/Dhaka. |
 | `timezone` | string | Yes | No | Constant `"Asia/Dhaka"`. Makes the timezone context explicit in the record. |
 | `fare` | Money | Yes | Yes | `{ amountMinor: long, currency: "BDT" }`. Fixed per train in MVP. |
-| `capacity` | int | Yes | **No** | Positive integer supplied at creation. No role may change it afterward (BINV-001, EX-006). |
+| `capacity` | int | Yes | Yes | Positive integer; an Operator may update it only when the new value is at least `confirmedCount` (BINV-001, EX-006). |
 | `confirmedCount` | int | Yes | Yes | Authoritative count of tickets in confirmed bookings. Range `0..capacity`. |
 | `createdAt` | Date | Yes | No | Creation timestamp. |
 | `updatedAt` | Date | Yes | Yes | Last staff edit timestamp. |

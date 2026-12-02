@@ -52,7 +52,7 @@ These are technical choices, not resolutions of the product questions above:
 | DB-001 | Use MongoDB Atlas replica set or sharded cluster with multi-document transactions. | Approved architecture; required for atomic confirmation. |
 | DB-002 | Keep Better Auth default collection names (`user`, `session`, `account`, `verification`). | Avoid adapter mapping surprises; roles remain an additional field. |
 | DB-003 | Maintain exactly three application collections: `trains`, `bookings`, `payments`. `payments` is an idempotency/technical record, **not** a resolution of the domain `Payment` identity question. | Smallest structure that supports correctness. |
-| DB-004 | Store a positive integer capacity set at train creation, immutable afterward, plus a mutable `confirmedCount` on each train document. | Makes oversell prevention a single-document atomic operation while allowing per-train capacity. |
+| DB-004 | Store a positive integer capacity and mutable `confirmedCount` on each train document; capacity updates must be guarded by `confirmedCount <= capacity`. | Makes oversell prevention a single-document atomic operation while allowing per-train capacity changes. |
 | DB-005 | Store one named ticket per passenger name as an embedded array in the booking; no ticket identity collection. | Matches domain VO-010 and the 1..* aggregate relationship. |
 | DB-006 | No availability cache, no search-result cache, no Redis. | Approved architecture; avoids stale availability. |
 | DB-007 | No seat holds, no holds collection, no hold-expiry job. | Approved product decision. |
@@ -66,7 +66,7 @@ These are technical choices, not resolutions of the product questions above:
 
 | Business invariant | Database mechanism |
 |---|---|
-| BINV-001 capacity set at creation | `trains.capacity` is a positive integer and no update path changes it. |
+| BINV-001 capacity >= confirmedCount | `trains.capacity` is a positive integer; an atomic conditional train update rejects values below `confirmedCount`. |
 | BINV-002 confirmed tickets ≤ train capacity | Atomic conditional increment of `trains.confirmedCount` at payment success; no other write path increments it. |
 | BINV-003 quantity within remaining seats | Server-side validation before checkout; advisory only. No database-level quota for pre-payment submissions. |
 | BINV-005 one name per ticket | `tickets` array length must equal `quantity`; enforced in the application before confirmation. |
@@ -90,7 +90,7 @@ These are technical choices, not resolutions of the product questions above:
 | `session` | Better Auth adapter | Active login sessions | 0..* per user, expires |
 | `account` | Better Auth adapter | Credential/account records for Better Auth | 1 credential account per user in MVP |
 | `verification` | Better Auth adapter | Better Auth verification records | Used by adapter; no email verification flow in MVP |
-| `trains` | Application | Bookable train, schedule/route fields, fare, capacity configured at creation, confirmed count | Created/updated by staff only |
+| `trains` | Application | Bookable train, schedule/route fields, fare, configured capacity, confirmed count | Created by Operator/Admin; updated by owning Operator |
 | `bookings` | Application | Booking lifecycle, names, quantity, status, reference, paid amount | Created by passenger flow; immutable once confirmed |
 | `payments` | Application | Technical idempotency and provider-success record | 1 per provider transaction |
 
@@ -125,7 +125,7 @@ erDiagram
         objectId _id PK
         string origin
         string destination
-        int capacity "positive integer; immutable after creation"
+        int capacity "positive integer; constrained by confirmedCount"
         int confirmedCount "mutable"
     }
     bookings {
@@ -173,7 +173,7 @@ erDiagram
 | Aspect | Design |
 |---|---|
 | Source of truth | `trains.confirmedCount` — number of tickets in confirmed bookings for that train. |
-| Capacity | `trains.capacity`, configured per train at creation; immutable afterward. |
+| Capacity | `trains.capacity`, configured per train; updates cannot reduce it below `confirmedCount`. |
 | Remaining seats | Derived: `capacity - confirmedCount`. Not stored as a separate counter, so it cannot drift. |
 | Pre-payment display | Computed from the same counter; advisory only. No hold, no decrement at submission. |
 | Confirmation write | One atomic conditional update on the train document: increment `confirmedCount` by `quantity` only if the resulting count is `<= capacity`. |

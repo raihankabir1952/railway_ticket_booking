@@ -52,6 +52,9 @@ No FR is left unmapped. Items that the approved baseline defers are explicitly r
 | FR-023 | Operator/Admin view all bookings | UC-012 | AC-UC-012-01, AC-UC-012-02 | Staff visibility and Passenger denial are covered. |
 | FR-024 | Admin creates users and changes roles | UC-013 | AC-UC-013-01, AC-UC-013-02, AC-UC-013-04 | User creation, allowed role change, and role enum are covered. |
 | FR-025 | Enforce PERM-001 through PERM-013 for every capability | UC-002, UC-005, UC-010, UC-011, UC-012, UC-013, UC-014, UC-015 | AC-UC-002-03, AC-UC-005-01, AC-UC-010-01, AC-UC-011-04, AC-UC-012-02, AC-UC-013-03, AC-UC-014-01, AC-UC-014-02, AC-UC-014-03, AC-UC-014-04, AC-UC-015-02, AC-UC-015-04, AC-UC-015-06 | Matrix-wide and role-specific enforcement are covered. |
+| FR-033 | Operator retrieves only their own trains | UC-011 | AC-UC-011-08–10 | Session ownership, newest-first order, empty state, and role restrictions are covered. |
+| FR-034 | Operator retrieves details for an owned train | UC-011 | AC-UC-011-13–14 | Session-scoped ownership, available detail fields, and error responses are covered. |
+| FR-035 | Operator deletes an owned train only without dependencies | UC-011 | AC-UC-011-15–17 | Booking history, dependency conflicts, ownership, and authorization are covered. |
 | FR-026 | No cancellation, refund workflow, or waitlist | UC-010, UC-012, UC-015 | AC-UC-010-04, AC-UC-012-03, AC-UC-015-01, AC-UC-015-02 | Exclusions and unchanged booking state are covered. |
 | FR-027 | No seat class or seat number selection | UC-004, UC-010, UC-015 | AC-UC-004-04, AC-UC-004-05, AC-UC-010-04, AC-UC-015-03 | No field, capability, or assigned identity. |
 | FR-028 | No staff manual booking creation or amendment | UC-012, UC-015 | AC-UC-012-03, AC-UC-015-04 | Staff booking views are read-only; attempts are denied. |

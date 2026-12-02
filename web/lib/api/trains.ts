@@ -1,16 +1,4 @@
-interface CreateTrainInput {
-  name: string
-  number: string
-  origin: string
-  destination: string
-  departureTime: string
-  arrivalTime: string
-  capacity: number
-  fare: {
-    amountMinor: number
-    currency: "BDT"
-  }
-}
+import type { Train, TrainDetails, TrainWriteInput } from "@/types/train"
 
 const apiBaseUrl = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
@@ -21,7 +9,158 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
 }
 
-export async function createTrain(input: CreateTrainInput): Promise<void> {
+function isTrain(value: unknown): value is Train {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.name === "string" &&
+    typeof value.number === "string" &&
+    typeof value.origin === "string" &&
+    typeof value.destination === "string" &&
+    typeof value.departureTime === "string" &&
+    typeof value.arrivalTime === "string" &&
+    isRecord(value.fare) &&
+    typeof value.fare.amountMinor === "number" &&
+    value.fare.currency === "BDT" &&
+    typeof value.capacity === "number" &&
+    typeof value.remainingSeats === "number" &&
+    typeof value.operatorId === "string" &&
+    typeof value.createdAt === "string" &&
+    typeof value.updatedAt === "string"
+  )
+}
+
+function isMyTrainsResponse(value: unknown): value is { data: Train[] } {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.data) &&
+    value.data.every(isTrain)
+  )
+}
+
+function isTrainDetails(value: unknown): value is TrainDetails {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.name === "string" &&
+    typeof value.number === "string" &&
+    typeof value.origin === "string" &&
+    typeof value.destination === "string" &&
+    typeof value.departureTime === "string" &&
+    typeof value.arrivalTime === "string" &&
+    isRecord(value.fare) &&
+    typeof value.fare.amountMinor === "number" &&
+    value.fare.currency === "BDT" &&
+    typeof value.capacity === "number" &&
+    (value.timezone === undefined || typeof value.timezone === "string") &&
+    (value.confirmedCount === undefined ||
+      value.confirmedCount === null ||
+      typeof value.confirmedCount === "number") &&
+    (value.remainingSeats === undefined ||
+      value.remainingSeats === null ||
+      typeof value.remainingSeats === "number") &&
+    (value.createdAt === undefined || typeof value.createdAt === "string") &&
+    (value.updatedAt === undefined || typeof value.updatedAt === "string")
+  )
+}
+
+function isTrainDetailsResponse(
+  value: unknown,
+): value is { data: TrainDetails } {
+  return isRecord(value) && isTrainDetails(value.data)
+}
+
+async function getErrorMessage(
+  response: Response,
+  serviceName: string,
+): Promise<string> {
+  let payload: unknown
+
+  try {
+    payload = await response.json()
+  } catch {
+    payload = undefined
+  }
+
+  const error =
+    isRecord(payload) && isRecord(payload.error) ? payload.error : undefined
+  return error && typeof error.message === "string"
+    ? error.message
+    : `The ${serviceName} service returned HTTP ${response.status}.`
+}
+
+export async function getMyTrains(signal?: AbortSignal): Promise<Train[]> {
+  const response = await fetch(`${trainsEndpoint}/my-trains`, {
+    cache: "no-store",
+    credentials: "include",
+    signal,
+  })
+
+  if (!response.ok) {
+    throw new Error(await getErrorMessage(response, "trains"))
+  }
+
+  let payload: unknown
+
+  try {
+    payload = await response.json()
+  } catch {
+    throw new Error("The trains service returned invalid JSON.")
+  }
+
+  if (!isMyTrainsResponse(payload)) {
+    throw new Error("The trains service returned data in an unexpected format.")
+  }
+
+  return payload.data
+}
+
+export class TrainApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+    this.name = "TrainApiError"
+  }
+}
+
+export async function getMyTrainDetails(
+  trainId: string,
+  signal?: AbortSignal,
+): Promise<TrainDetails> {
+  const response = await fetch(
+    `${trainsEndpoint}/my-trains/${encodeURIComponent(trainId)}`,
+    {
+      cache: "no-store",
+      credentials: "include",
+      signal,
+    },
+  )
+
+  if (!response.ok) {
+    throw new TrainApiError(
+      await getErrorMessage(response, "trains"),
+      response.status,
+    )
+  }
+
+  let payload: unknown
+
+  try {
+    payload = await response.json()
+  } catch {
+    throw new Error("The trains service returned invalid JSON.")
+  }
+
+  if (!isTrainDetailsResponse(payload)) {
+    throw new Error("The trains service returned data in an unexpected format.")
+  }
+
+  return payload.data
+}
+
+export async function createTrain(input: TrainWriteInput): Promise<void> {
   const response = await fetch(trainsEndpoint, {
     method: "POST",
     cache: "no-store",
@@ -33,21 +172,43 @@ export async function createTrain(input: CreateTrainInput): Promise<void> {
   })
 
   if (!response.ok) {
-    let payload: unknown
+    throw new Error(await getErrorMessage(response, "trains"))
+  }
+}
 
-    try {
-      payload = await response.json()
-    } catch {
-      payload = undefined
-    }
+export async function updateTrain(
+  trainId: string,
+  input: TrainWriteInput,
+): Promise<void> {
+  const response = await fetch(
+    `${trainsEndpoint}/${encodeURIComponent(trainId)}`,
+    {
+      method: "PATCH",
+      cache: "no-store",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(input),
+    },
+  )
 
-    const error =
-      isRecord(payload) && isRecord(payload.error) ? payload.error : undefined
-    const message =
-      error && typeof error.message === "string"
-        ? error.message
-        : `The trains service returned HTTP ${response.status}.`
+  if (!response.ok) {
+    throw new Error(await getErrorMessage(response, "trains"))
+  }
+}
 
-    throw new Error(message)
+export async function deleteTrain(trainId: string): Promise<void> {
+  const response = await fetch(
+    `${trainsEndpoint}/${encodeURIComponent(trainId)}`,
+    {
+      method: "DELETE",
+      cache: "no-store",
+      credentials: "include",
+    },
+  )
+
+  if (!response.ok) {
+    throw new Error(await getErrorMessage(response, "trains"))
   }
 }

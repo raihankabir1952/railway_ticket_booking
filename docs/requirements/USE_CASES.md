@@ -427,35 +427,42 @@
 
 **Primary actor:** Operator or Admin (ACT-003–004)  
 **Supporting actors:** Catalog and Availability Subsystem (ACT-008)  
-**Preconditions:** The actor is authenticated with `OPERATOR` or `ADMIN` role.  
+**Preconditions:** Train creation requires an authenticated `OPERATOR` or `ADMIN`; train updates require an authenticated `OPERATOR` who owns the train.
 **Trigger:** Staff submit a new train or changes to an existing train.
 
 **Main success scenario:**
 
 1. For creation, the staff member provides train name/number, origin, destination, departure time, arrival time, fare, and a positive integer capacity.
 2. The system saves the supplied capacity with the new train.
-3. For update, the staff member changes only schedule fields and fare.
-4. The system saves the permitted train data.
+3. For update, the Operator submits one or more valid editable fields for a train they own.
+4. The system validates ownership, uniqueness, capacity, and booking constraints, then saves the permitted train data.
 5. Displayed times remain in Bangladesh timezone and fares remain in BDT.
+6. The Operator may request details for a train from their own train list.
+7. The system verifies ownership and displays available train data without fabricating unsupported status or intermediate-station fields.
+8. The Operator may delete an owned train only when no booking history or separate schedule dependency exists.
+9. The system removes only the train document and preserves all booking and payment records.
 
 **Alternative flows:**
 
-- A1 — An Admin performs the same train management action.
+- A1 — An Admin creates a train.
 - A2 — Staff review the train list before creating or editing.
 
 **Exception flows:**
 
-- E1 — A request to change capacity after creation is rejected; the stored capacity remains unchanged.
-- E2 — A Passenger attempts to create or update a train. The attempt is denied through UC-014.
-- E3 — Field formatting or validation beyond the approved field set is deferred under AMB-012.
+- E1 — An update would set capacity below confirmedCount. The update is rejected.
+- E2 — Route or fare changes are requested for a train referenced by a booking. The update is rejected to preserve historical booking integrity.
+- E3 — A duplicate train number is requested. The update is rejected.
+- E4 — A Passenger or Admin attempts to update a train, or an Operator targets another Operator's train. The attempt is denied or the train is reported not found through UC-014.
+- E5 — Field formatting or validation beyond the approved field set is deferred under AMB-012.
+- E6 — Booking history or a dependent schedule exists. Deletion is rejected with `409`; deactivation is not currently supported.
 
 **Postconditions:**
 
 - The train exists or contains the permitted schedule/fare updates.
-- The train retains its configured capacity.
+- The train retains a valid capacity no lower than confirmedCount.
 - No booking, confirmed count, or passenger booking record is changed.
 
-**Related requirements:** FR-020, FR-021, FR-022, FR-025, PERM-007, PERM-008, CON-001, CON-003, BINV-001, BINV-017; deferred: AMB-012.
+**Related requirements:** FR-020, FR-021, FR-022, FR-025, FR-033, FR-034, FR-035, PERM-007, PERM-008, CON-001, CON-003, BINV-001, BINV-017; deferred: AMB-012.
 
 ---
 
@@ -590,11 +597,11 @@
 - E3 — Seat class, seat number, coach, segment, or connecting-journey selection is requested. No such capability exists.
 - E4 — Staff attempt to manually create or amend a booking. The attempt is denied.
 - E5 — A seat hold is requested or expected before payment. No hold is created or extended.
-- E6 — Capacity change is requested after creation. The change is rejected and capacity remains unchanged.
+- E6 — A capacity update would fall below confirmed tickets. The change is rejected and capacity remains unchanged.
 
 **Postconditions:**
 
-- No cancellation, refund, waitlist, seat hold, seat identity, staff booking mutation, or capacity change occurs.
+- No cancellation, refund, waitlist, seat hold, seat identity, staff booking mutation, or capacity update below confirmedCount occurs.
 - Confirmed bookings remain immutable.
 - Manual refund, if needed, remains outside the application.
 

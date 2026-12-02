@@ -14,7 +14,7 @@
 | Measurable exit conditions | Every milestone ends only when named artifacts exist and named checks pass. |
 | Dependency-based order | M0 → M1 → M2 → M3 → M4 → M5 follows task predecessors. Work inside a milestone may run in parallel where `DEPENDENCY_MAP.md` permits. |
 | Release gate | M5 is the MVP release milestone. It cannot be entered until all earlier gates and operational conditions pass. |
-| Deferred scope stays deferred | No milestone claims completion of holds, cancellation, refund workflow, automatic refund, in-app refund tracking, waitlist, seat identity, route topology or capacity editing. |
+| Deferred scope stays deferred | No milestone claims completion of holds, cancellation, refund workflow, automatic refund, in-app refund tracking, waitlist, or seat identity. |
 | Relative position is not duration | The "relative position" column is the earliest finish point in uncalibrated relative points under unlimited parallelism. It is a path indicator only. |
 
 ---
@@ -88,7 +88,7 @@
 
 1. Passenger registration and login work; role is server-assigned and persisted; client-supplied role claims are ignored.
 2. Full `PERM-001`–`PERM-013` matrix behavior is implemented through a single server-side guard, with 401/403/404 mapping and passenger ownership scoping.
-3. Operator/Admin can create trains with a positive integer capacity and update schedule/fare; later capacity change attempts return `403 CAPACITY_CHANGE_FORBIDDEN`; confirmed bookings are unaffected by later train edits.
+3. Operator/Admin can create trains; Operators can update their own trains with capacity guarded against confirmedCount and route/fare changes guarded against existing bookings.
 4. Guest can search trains and view details without login; all required fields render with Bangladesh timezone and BDT; remaining seats are derived and marked advisory; no write or cache occurs.
 5. Authenticated Passenger can submit a booking with quantity `1..R` and exactly one name per ticket; accepted booking is `PENDING_PAYMENT` with no reference, capacity change, hold or email.
 6. Idempotency key replay returns the original pending response with `Idempotency-Replayed: true`; reuse with a different body returns `409 IDEMPOTENCY_KEY_REUSE`.

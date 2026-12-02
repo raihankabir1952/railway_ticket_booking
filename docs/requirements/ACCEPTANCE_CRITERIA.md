@@ -133,12 +133,22 @@
 | AC ID | Given | When | Then | Linked requirements |
 |---|---|---|---|---|
 | AC-UC-011-01 | An authenticated Operator or Admin submits train name/number, origin, destination, departure time, arrival time, fare, and a positive integer capacity. | Train creation is completed. | The train is created with the submitted capacity. | FR-020, FR-022, PERM-007, BINV-001 |
-| AC-UC-011-02 | A train exists and an authenticated Operator or Admin changes only schedule fields or fare. | The update is saved. | The permitted changes are stored and capacity remains unchanged. | FR-021, FR-022, PERM-007, BINV-001 |
-| AC-UC-011-03 | Any actor submits a capacity change for an existing train. | The change is evaluated. | The change is rejected and the stored capacity remains unchanged. | FR-022, PERM-008, CON-001 |
-| AC-UC-011-04 | An authenticated Passenger attempts to create or update a train. | The attempt is evaluated. | Access is denied. | FR-025, PERM-007, BINV-017 |
+| AC-UC-011-02 | An authenticated Operator updates a train they own using valid editable fields. | The update is saved. | Editable fields are stored and `updatedAt` is set by the server. | FR-021, PERM-007, BINV-017 |
+| AC-UC-011-03 | An Operator sets capacity below `confirmedCount`. | The update is evaluated. | The update is rejected and capacity remains unchanged. | FR-022, PERM-008, BINV-001 |
+| AC-UC-011-04 | A Passenger or Admin, or an Operator updating another Operator's train, attempts an update. | The request is evaluated. | Access is denied or the train is reported not found, as appropriate. | FR-021, FR-025, PERM-008, BINV-017 |
 | AC-UC-011-05 | Train details are displayed after creation or update. | Times and fare are rendered. | Times are aligned with Bangladesh timezone and fare is expressed in BDT. | FR-007, FR-008, NFR-003, NFR-004 |
 | AC-UC-011-06 | An authenticated Operator creates a train. | The train is persisted. | `operatorId` is derived from the session; client-supplied `operatorId` is rejected. Legacy train documents without `operatorId` remain valid. | FR-020, PERM-007 |
 | AC-UC-011-07 | An Operator or Admin submits a missing, zero, negative, or fractional capacity. | Train creation is attempted. | The request is rejected and no train is created. | FR-020, BINV-001 |
+| AC-UC-011-08 | An authenticated Operator requests their trains. | `GET /api/v1/trains/my-trains` is called. | The response includes only trains owned by the session user, includes each train's `operatorId`, and sorts newest first. | FR-033 |
+| AC-UC-011-09 | An authenticated Operator has no trains. | `GET /api/v1/trains/my-trains` is called. | The response contains an empty `data` array. | FR-033 |
+| AC-UC-011-10 | The requester is unauthenticated, a Passenger, or an Admin. | `GET /api/v1/trains/my-trains` is called. | The request receives `401` if unauthenticated or `403` if authenticated. | FR-025, FR-033 |
+| AC-UC-011-11 | An Operator submits a duplicate train number, invalid field, or invalid capacity. | A train update is attempted. | The request is rejected without changing the train. | FR-021, FR-022 |
+| AC-UC-011-12 | An Operator changes route or fare for a train referenced by a booking. | A train update is attempted. | The change is rejected and booking records remain unchanged. | FR-021, BINV-013 |
+| AC-UC-011-13 | An authenticated Operator opens details for a train they own. | `GET /api/v1/trains/my-trains/{id}` is called. | The response includes available train fields, confirmed count, and derived remaining seats. Unavailable status and intermediate-station fields are not fabricated. | FR-034 |
+| AC-UC-011-14 | A requester supplies an invalid id, targets an unowned/nonexistent train, or lacks the Operator role. | `GET /api/v1/trains/my-trains/{id}` is called. | Invalid ids return `400`; unowned or missing trains return `404`; logged-out users return `401`; other roles return `403`. | FR-025, FR-034 |
+| AC-UC-011-15 | An Operator deletes an owned train with no booking history or separate schedule dependency. | `DELETE /api/v1/trains/{id}` is called. | The train is deleted and the API returns `200`; no booking or payment records are changed. | FR-035 |
+| AC-UC-011-16 | Any booking record or dependent active schedule references the train. | An Operator attempts deletion. | Deletion returns `409`, preserves all records, and explains that deletion is blocked; deactivation is not currently supported. | FR-035, BINV-013 |
+| AC-UC-011-17 | A requester supplies an invalid id, targets another Operator's train, or lacks the Operator role. | `DELETE /api/v1/trains/{id}` is called. | Invalid ids return `400`; unowned or missing trains return `404`; logged-out users return `401`; other roles return `403`. | FR-025, FR-035 |
 
 ---
 

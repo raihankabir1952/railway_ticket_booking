@@ -93,13 +93,13 @@ The **passenger** is the primary user. Operator and admin are internal/support u
 | Manual refund | Refunds for paid-but-unconfirmed bookings are handled manually outside the application. |
 | Email confirmation | Passenger receives booking details by email after successful booking. |
 | Passenger booking history | Passenger can view their own confirmed bookings. |
-| Train management | Operator/admin can create trains with per-train capacity and maintain train schedules and fares. Capacity is immutable after creation. |
+| Train management | Operator/admin can create trains; Operators can update their own trains, subject to capacity and booking-integrity rules. |
 | User and role management | Admin can manage users and assign roles. |
 
 ### Core product rules
 
-- Maximum **100 seats per train**
-- Capacity is fixed and not editable in MVP
+- Capacity is configured per train and enforces that train's seat limit
+- Capacity is configurable per train and cannot be reduced below confirmed tickets
 - **No seat class**
 - **No seat number selection**
 - **No per-passenger ticket limit**
@@ -232,9 +232,9 @@ Passenger booking history includes:
 ### Constraints
 
 - Keep the product simple to medium in complexity.
-- MVP excludes holds, automatic refunds, cancellation, refund workflows, waitlist, seat selection, and capacity editing after train creation.
+- MVP excludes holds, automatic refunds, cancellation, refund workflows, waitlist, and seat selection.
 - Only three roles are planned.
-- Capacity is configured as a positive integer per train at creation and immutable afterward.
+- Capacity is a positive integer; it cannot be lowered below confirmed tickets.
 - Fare is fixed per train.
 - Staff operations should remain lightweight.
 - The passenger-facing refund message is fixed and must be shown exactly as approved.

@@ -72,7 +72,7 @@ Full URLs in examples therefore look like `GET /api/v1/trains`.
 | Passenger sees only own bookings. | Ownership is derived from the session `userId`, never from a client-supplied user id. |
 | Operator/Admin see all bookings. | Unscoped read, still requiring session and role. |
 | Only Admin manages users and roles. | Admin-only endpoints; role values validated server-side. |
-| No role may change train capacity, cancel, refund, waitlist, or manually amend bookings. | No such endpoint exists; capacity changes are rejected by `PATCH /trains/{trainId}` validation. |
+| Only the owning Operator may update train capacity, and it may not fall below confirmed tickets. | Updates are scoped by session-derived operatorId; confirmedCount remains server-owned. |
 | Provider callbacks are not user-authenticated. | Authenticated by verified SSLCommerz hash fields in the request body; no session is used. |
 
 ### 4.3 Endpoint permission matrix
@@ -82,11 +82,14 @@ Full URLs in examples therefore look like `GET /api/v1/trains`.
 | `GET /trains` | Yes | Yes | Yes | Yes | No |
 | `GET /trains/{trainId}` | Yes | Yes | Yes | Yes | No |
 | `GET /trains/{trainId}/availability` | Yes | Yes | Yes | Yes | No |
+| `GET /trains/my-trains` | No | No | Yes | No | No |
+| `GET /trains/my-trains/{trainId}` | No | No | Own only | No | No |
 | `POST /bookings` | No | Yes | No | No | No |
 | `GET /bookings` | No | Own only | All | All | No |
 | `GET /bookings/{bookingId}` | No | Own only | Any | Any | No |
 | `POST /trains` | No | No | Yes | Yes | No |
-| `PATCH /trains/{trainId}` | No | No | Yes | Yes | No |
+| `PATCH /trains/{trainId}` | No | No | Own only | No | No |
+| `DELETE /trains/{trainId}` | No | No | Own only | No | No |
 | `POST /admin/users` | No | No | No | Yes | No |
 | `PATCH /admin/users/{userId}/role` | No | No | No | Yes | No |
 | `POST /payments/sslcommerz/ipn` | No | No | No | No | Verified provider |
@@ -163,11 +166,14 @@ All errors use one envelope:
 | 401 | `UNAUTHENTICATED` | Missing, expired, or invalid session. |
 | 401 | `PROVIDER_VERIFICATION_FAILED` | Provider hash verification failed. |
 | 403 | `FORBIDDEN` | Authenticated role lacks the capability. |
-| 403 | `CAPACITY_CHANGE_FORBIDDEN` | Attempt to change a train's capacity after creation; no role may do so. |
 | 404 | `NOT_FOUND` | Resource absent, or passenger requesting another user's booking. |
 | 405 | `METHOD_NOT_ALLOWED` | Method not supported on the resource. |
 | 409 | `IDEMPOTENCY_KEY_REUSE` | Same key reused with a different payload. |
 | 409 | `QUANTITY_EXCEEDS_AVAILABILITY` | Quantity exceeds currently displayed remaining seats. |
+| 409 | `DUPLICATE_TRAIN_NUMBER` | Another train already uses the requested number. |
+| 409 | `CAPACITY_CONFLICT` | Requested capacity is lower than confirmedCount. |
+| 409 | `BOOKING_CONFLICT` | Route or fare cannot change while bookings reference the train. |
+| 409 | `TRAIN_HAS_DEPENDENCIES` | Booking history references the train; deletion is blocked. |
 | 409 | `BOOKING_NOT_PENDING` | Booking is already in a terminal state. |
 | 409 | `CHECKOUT_ALREADY_STARTED` | Checkout initiation replayed with conflicting data. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Wrong content type. |
@@ -317,6 +323,65 @@ The message is generated server-side from the approved constant; it is never rea
 
 ### 6.3 Staff train management — `catalog` module
 
+#### `GET /api/v1/trains/my-trains`
+
+Operator-only list of trains owned by the authenticated Operator. The owner id is taken from the Better Auth session; query and body owner identifiers are not accepted. Results are ordered by `createdAt` descending.
+
+Response:
+
+```json
+{
+  "message": "My trains retrieved successfully",
+  "data": [
+    {
+      "id": "691f1c2a4f8e5b0012345678",
+      "name": "Dhaka Express",
+      "number": "EX-101",
+      "origin": "Dhaka",
+      "destination": "Chattogram",
+      "departureTime": "08:30",
+      "arrivalTime": "17:45",
+      "fare": { "amountMinor": 85000, "currency": "BDT" },
+      "capacity": 100,
+      "remainingSeats": 100,
+      "createdAt": "2026-11-28T09:00:00.000Z",
+      "updatedAt": "2026-11-28T09:00:00.000Z",
+      "operatorId": "operator-user-id"
+    }
+  ]
+}
+```
+
+`data` is an empty array when the Operator has no trains. The response includes the owning `operatorId` for this authenticated, operator-scoped view; internal `confirmedCount` is not exposed.
+
+#### `GET /api/v1/trains/my-trains/{trainId}`
+
+Operator-only details for a train owned by the authenticated Operator. The owner id is taken from the Better Auth session, and the query matches both the train's string `_id` and `operatorId`. An invalid id returns `400`; a missing or unowned train returns `404`.
+
+The response includes the available train fields, `timezone`, `confirmedCount`, and derived `remainingSeats`. It does not expose `operatorId`. The current Train model contains only one origin, one destination, and one route fare; it has no status or intermediate-station fields.
+
+```json
+{
+  "message": "Train details retrieved successfully",
+  "data": {
+    "id": "691f1c2a4f8e5b0012345678",
+    "name": "Dhaka Express",
+    "number": "EX-101",
+    "origin": "Dhaka",
+    "destination": "Chattogram",
+    "departureTime": "08:30",
+    "arrivalTime": "17:45",
+    "timezone": "Asia/Dhaka",
+    "fare": { "amountMinor": 85000, "currency": "BDT" },
+    "capacity": 100,
+    "confirmedCount": 4,
+    "remainingSeats": 96,
+    "createdAt": "2026-11-28T09:00:00.000Z",
+    "updatedAt": "2026-11-28T09:00:00.000Z"
+  }
+}
+```
+
 #### `POST /api/v1/trains`
 
 Operator/Admin create a train. Request:
@@ -334,13 +399,51 @@ Operator/Admin create a train. Request:
 }
 ```
 
-`capacity` is required and must be a positive integer. Its value is stored for the train and cannot be changed afterward. `confirmedCount` is server-owned and cannot be supplied by the client.
+`capacity` is required and must be a positive integer. Its value is stored for the train; an owning Operator can later update it subject to the confirmed-count guard. `confirmedCount` is server-owned and cannot be supplied by the client.
 
 For trains created by an Operator, `operatorId` is stored from the authenticated session. It is never accepted from the request body or returned in the public train projection. Admin-created trains and existing train documents may omit it.
 
 #### `PATCH /api/v1/trains/{trainId}`
 
-Operator/Admin update schedule fields and fare only. Capacity is immutable after creation, and `confirmedCount` is server-owned; supplying either returns `403 CAPACITY_CHANGE_FORBIDDEN`. At least one allowed field is required. Confirmed bookings are not affected by later train edits because they store their own paid amount and details.
+Only the authenticated owning Operator may update a train. The API finds the train using both its string `_id` and the session-derived `operatorId`; an unowned or missing train returns `404`.
+
+The current Train model represents its route with `origin` and `destination` strings (not a route array). A partial request may update `name`, `number`, `origin`, `destination`, `departureTime`, `arrivalTime`, `capacity`, or the complete `fare` object. At least one field is required. `_id`, `operatorId`, `confirmedCount`, `createdAt`, and `updatedAt` are server-owned; `updatedAt` is set by the server.
+
+Capacity must be a positive integer and cannot be lower than `confirmedCount`. Train numbers must be unique, excluding the current train. Route or fare changes return `409 BOOKING_CONFLICT` when any booking references the train; this preserves historical booking data because the current booking model does not snapshot route details. A capacity below confirmed tickets returns `409 CAPACITY_CONFLICT`; a duplicate number returns `409 DUPLICATE_TRAIN_NUMBER`.
+
+Success response:
+
+```json
+{
+  "message": "Train updated successfully",
+  "data": {
+    "id": "691f1c2a4f8e5b0012345678",
+    "name": "Dhaka Express",
+    "number": "EX-101",
+    "origin": "Dhaka",
+    "destination": "Chattogram",
+    "departureTime": "08:30",
+    "arrivalTime": "17:45",
+    "fare": { "amountMinor": 85000, "currency": "BDT" },
+    "capacity": 100,
+    "remainingSeats": 96,
+    "createdAt": "2026-11-28T09:00:00.000Z",
+    "updatedAt": "2026-12-02T09:00:00.000Z"
+  }
+}
+```
+
+#### `DELETE /api/v1/trains/{trainId}`
+
+Only the authenticated owning Operator may delete a train. The API validates the id and verifies ownership using both the train's string `_id` and the session-derived `operatorId`. Any booking record referencing the train blocks deletion regardless of booking status, preserving all booking and payment history. The `bookings` collection is queried using both the string and ObjectId forms of `trainId` for compatibility.
+
+The database has no separate schedules collection or schedule model; train schedule fields are stored on the train itself. No schedule records are cascaded or modified. A blocked deletion returns `409 TRAIN_HAS_DEPENDENCIES` and advises deactivation; deactivation is not currently supported.
+
+Success response:
+
+```json
+{ "message": "Train deleted successfully" }
+```
 
 ### 6.4 Admin user and role management — `identity` and `admin` modules
 
@@ -427,7 +530,7 @@ There is no reservation API in MVP. The following do **not** exist. Requests to 
 | `POST /bookings/{bookingId}/confirm` | Confirmation occurs only from a verified provider success notification, never from a client call. |
 | `POST /payments/{id}/refund`, `DELETE /bookings/{id}` | Cancellation/refund are out of MVP. |
 | `POST /bookings` with `seats`, `seatNumber`, `coach`, `seatClass` | Seat identity and selection are out of MVP. |
-| `PATCH /trains/{trainId}` with `capacity` | Capacity is immutable after train creation. |
+| `PATCH /trains/{trainId}` with server-owned fields | Identity, ownership, confirmed count, and timestamps cannot be supplied by the client. |
 
 `POST /bookings` is **not** a reservation: it creates a pending request and does not decrement capacity. The only authoritative capacity mutation happens inside the server-side payment-success transaction described in `TRANSACTION_STRATEGY.md`; it is not exposed as a client-callable operation.
 

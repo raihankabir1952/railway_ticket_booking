@@ -19,7 +19,7 @@
 | BR-006 | Confirm a booking only after successful payment and available capacity. | Reliable confirmation |
 | BR-007 | Send booking confirmation by email to the registered email address. | Proof of booking |
 | BR-008 | Provide separate passenger, operator, and admin capabilities. | Role-based operation |
-| BR-009 | Let operator/admin staff create trains with a capacity and maintain schedules and fixed fares. | Train management |
+| BR-009 | Let operator/admin staff create trains; let Operators update trains they own while preserving booking integrity. | Train management |
 | BR-010 | Let operator/admin staff view bookings. | Staff visibility |
 | BR-011 | Exclude cancellation, refund workflow, waitlist, seat class, seat selection, seat holds, and automatic refunds from MVP. | Simple MVP scope |
 | BR-012 | Show a clear refund notice when payment succeeds but tickets are no longer available. | Paid-but-unconfirmed handling |
@@ -48,8 +48,8 @@
 | PERM-004 | Book tickets | No | Yes | No | No |
 | PERM-005 | View own bookings | No | Yes | No | No |
 | PERM-006 | View all bookings | No | No | Yes | Yes |
-| PERM-007 | Create/update trains and fares | No | No | Yes | Yes |
-| PERM-008 | Change train capacity | No | No | No | No |
+| PERM-007 | Create trains | No | No | Yes | Yes |
+| PERM-008 | Update own trains, including capacity | No | No | Yes | No |
 | PERM-009 | Manage users and roles | No | No | No | Yes |
 | PERM-010 | Manually create/amend bookings | No | No | No | No |
 | PERM-011 | Cancel or use in-product refund workflow | No | No | No | No |
@@ -117,11 +117,14 @@
 | ID | Requirement |
 |---|---|
 | FR-020 | An Operator or Admin shall be able to create a train using train name/number, origin, destination, departure time, arrival time, fare, and a positive integer capacity. |
-| FR-021 | An Operator or Admin shall be able to update train schedule fields and fare. |
-| FR-022 | The system shall save the submitted positive integer capacity at creation and reject any later capacity change. |
+| FR-021 | An Operator shall be able to update editable fields on a train they own; route or fare changes shall be rejected while bookings reference that train. |
+| FR-022 | The system shall accept a positive integer capacity on train creation and update, and reject an update that would set capacity below confirmedCount. |
 | FR-023 | An Operator or Admin shall be able to view all bookings. |
 | FR-024 | An Admin shall be able to create users and change user roles. |
 | FR-025 | The system shall enforce PERM-001 through PERM-013 for every capability, regardless of how the capability is accessed. |
+| FR-033 | An authenticated Operator shall be able to retrieve only trains whose `operatorId` matches the Operator's session user id, sorted newest first. |
+| FR-034 | An authenticated Operator shall be able to retrieve complete details for a train only when its id and session-derived `operatorId` match. |
+| FR-035 | An Operator shall be able to delete an owned train only when no booking history or separate schedule dependency exists; booking and payment records shall never be changed by train deletion. |
 
 ### 3.8 Explicit MVP exclusions
 
@@ -159,7 +162,7 @@
 
 | ID | Constraint |
 |---|---|
-| CON-001 | Train capacity is a positive integer supplied at creation and is not editable afterward. |
+| CON-001 | Train capacity is a positive integer and cannot be lower than confirmedCount. |
 | CON-002 | No seat hold exists in MVP. |
 | CON-003 | Fare is fixed per train. |
 | CON-004 | No seat class or seat number exists in MVP. |
@@ -169,7 +172,7 @@
 | CON-008 | Payment provider is SSLCommerz using standard enabled methods. |
 | CON-009 | Email is the only MVP notification channel. |
 | CON-010 | Only three roles exist: Passenger, Operator, Admin. |
-| CON-011 | Cancellation, refund workflow, waitlist, seat selection, manual staff booking creation/amendment, capacity editing, and automatic refund are out of MVP scope. |
+| CON-011 | Cancellation, refund workflow, waitlist, seat selection, manual staff booking creation/amendment, and automatic refund are out of MVP scope. |
 | CON-012 | The approved refund message must be shown when payment succeeds but tickets are unavailable. |
 | CON-013 | Manual refunds are handled outside the application. |
 
@@ -182,7 +185,7 @@
 | EX-003 | The number of passenger names does not equal ticket quantity. | The booking cannot be submitted until the counts match. |
 | EX-004 | Payment succeeds but seats are no longer available. | No booking is confirmed; the approved refund message is shown; refund is manual and outside the application. |
 | EX-005 | A user without permission attempts a restricted capability. | Access is denied and restricted booking data is not shown. |
-| EX-006 | Staff attempt to change train capacity after creation. | The change is rejected because capacity is immutable after creation. |
+| EX-006 | An Operator attempts to reduce train capacity below confirmedCount. | The change is rejected and capacity remains unchanged. |
 | EX-007 | Staff attempt to cancel, refund, waitlist, manually amend, or manually create a booking. | The capability is unavailable in MVP. |
 | EX-008 | Payment fails, is cancelled at the gateway, or returns an uncertain status. | Exact user-facing behavior is deferred to a future version. |
 | EX-009 | Confirmation email delivery fails. | Retry and fallback behavior are deferred to a future version. |
@@ -270,8 +273,8 @@
 | AC ID | Acceptance criterion | Linked requirements |
 |---|---|---|
 | AC-US-007-01 | Operator/Admin can create a train with required fields. | FR-020 |
-| AC-US-007-02 | Operator/Admin can update schedule fields and fare. | FR-021 |
-| AC-US-007-03 | Capacity is set per train at creation and cannot be changed afterward. | FR-022 |
+| AC-US-007-02 | An Operator can update editable fields on a train they own. | FR-021 |
+| AC-US-007-03 | Capacity updates are positive integers and cannot reduce capacity below confirmed tickets. | FR-022 |
 
 ### US-008 — View all bookings
 
@@ -310,7 +313,7 @@ The MVP includes requirements supporting:
 - Public train search
 - Multi-ticket booking with passenger names
 - Payment-time availability confirmation
-- Positive integer capacity configured per train at creation and immutable afterward
+- Positive integer capacity configured per train and constrained by confirmedCount
 - SSLCommerz payment in BDT
 - Confirmed bookings with booking references
 - Confirmation email

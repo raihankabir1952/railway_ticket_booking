@@ -94,7 +94,7 @@ These concepts are **not part of the MVP model**.
 | REL-003 | `Booking` selects `Train` | 1 booking → 1 train | A booking is for one train. |
 | REL-004 | `Train` has `RouteKey` | 1 train → 1 route key | MVP route is origin/destination only. |
 | REL-005 | `Train` has `Schedule` | 1 train → 1 schedule | Schedule times are shown in Bangladesh timezone. |
-| REL-006 | `Train` has `SeatInventory` | 1 train → 1 inventory | Inventory enforces the train's configured immutable capacity. |
+| REL-006 | `Train` has `SeatInventory` | 1 train → 1 inventory | Inventory enforces configured capacity; an owning Operator may update it only above confirmed count. |
 | REL-007 | `Booking` contains `Ticket` | 1 booking → 1..* tickets | One ticket per passenger name. |
 | REL-008 | `Booking` has `BookingReference` | 1 confirmed booking → 1 reference | Reference is assigned on confirmation. |
 | REL-009 | `Booking` associates with `Payment` | 1 booking → 0..1 payment | Payment identity is unresolved. |

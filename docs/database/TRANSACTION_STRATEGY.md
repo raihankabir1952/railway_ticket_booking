@@ -39,7 +39,7 @@
 |---|---|---|
 | Passenger sign-up, login, session refresh | Better Auth adapter transaction | Adapter owns these writes. |
 | Admin create user / change role | Better Auth adapter transaction | Server-only role mutation; no client authority. |
-| Train create / update schedule or fare | No explicit multi-document transaction required | Single-document write; collection validator protects `capacity`. |
+| Train create / update | No explicit multi-document transaction required | Single-document write; capacity update uses a conditional filter against `confirmedCount`; route/fare edits first check for bookings. |
 | Booking submission | No explicit multi-document transaction required | Single booking document; **no capacity change and no payment record** at this stage. |
 | Payment success handling | **Yes — required** | Spans payment record, train counter, and booking status. |
 | Confirmation email send | No — strictly after commit | External side effect; must not be retried by the transaction wrapper. |
@@ -172,10 +172,10 @@ Booking terminal update (confirmed path):
 | Serialization | Concurrent confirmations for the same train contend on the same document; MongoDB aborts one transaction on write conflict and the wrapper retries it entirely. |
 | No advisory dependency | The decision never uses availability shown at submission or search time. |
 | Failed guard | Leaves `confirmedCount` unchanged and drives the booking to `PAID_UNCONFIRMED`. |
-| Capacity immutability | `capacity` is written only when a train is created; the collection validator requires a positive integer and `confirmedCount` between zero and capacity. |
+| Capacity guard | Capacity is a positive integer and updates are conditional on the requested value being at least `confirmedCount`; payment confirmation remains guarded by `confirmedCount + quantity <= capacity`. |
 | No holds | There is no reservation step and no hold counter to expire. |
 
-This is the only mechanism that increments `confirmedCount`. Staff train updates may change schedule fields and fare, but not capacity or confirmed count.
+This is the only mechanism that increments `confirmedCount`. Train updates never change `confirmedCount`; capacity changes are guarded against lowering the limit below the current confirmed count.
 
 ---
 
@@ -223,7 +223,7 @@ Idempotency is therefore scoped to a **provider transaction**, not to a passenge
 | Booking not in `PENDING_PAYMENT` | Transaction aborted defensively | No-op; anomaly logged. |
 | Unknown `tran_id` | No write | Anomaly logged; no booking created. |
 | Unverified callback | No write | Rejected. |
-| Staff attempts capacity change | Validator rejects | Change denied (EX-006). |
+| Staff attempts capacity below confirmedCount | Conditional update rejects | Change denied (EX-006). |
 | Staff attempts manual booking edit | No update path exists | Capability unavailable (FR-028). |
 
 ---
@@ -278,7 +278,7 @@ No transaction, collection, or field is defined for the following:
 3. Force a write conflict on the train document; confirm a full retry produces exactly one increment and no duplicate side effects.
 4. Exhaust remaining seats; confirm the next success produces `PAID_UNCONFIRMED` with no capacity change and no booking reference.
 5. Send a callback with an unknown `tran_id`; confirm no document is created.
-6. Attempt a capacity change; confirm the validator rejects it.
+6. Attempt to lower capacity below confirmedCount; confirm the conditional update rejects it.
 7. Confirm no flow writes `confirmedCount` outside the payment-success path.
 8. Confirm emails are dispatched only after commit and never from a retried hook.
 9. Re-check this strategy when any item in `DATABASE_DESIGN.md` section 2.1 is resolved.

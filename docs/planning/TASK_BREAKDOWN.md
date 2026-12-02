@@ -186,20 +186,20 @@
 
 ### T-011 — Train persistence model and capacity invariant
 - **Epic / priority / effort:** E-03 / P0 / M (3).
-- **Description and scope:** Implement `trains` repository with positive integer capacity set at creation and immutable afterward, `confirmedCount` from 0 to capacity, Asia/Dhaka timezone constant, BDT Money, schedule and route scalars; validator enforcement.
+- **Description and scope:** Implement `trains` repository with positive integer capacity, `confirmedCount` from 0 to capacity, Asia/Dhaka timezone constant, BDT Money, schedule and route scalars; validator enforcement.
 - **Related requirements / UCs / ACs:** FR-006–FR-008, FR-020–FR-022; NFR-001/NFR-003/NFR-004; BINV-001/BINV-002/BINV-017; CON-001/CON-003/CON-006/CON-007; AC-UC-003-03, AC-UC-003-04, AC-UC-011-01–03, AC-UC-011-05.
 - **Dependencies:** T-004.
 - **Expected deliverables:** Train repository, validator integration, capacity guard verification.
-- **Definition of Done:** Creation requires a positive integer capacity; no update path writes `capacity` or `confirmedCount`; validator rejects out-of-range counts and non-BDT currency.
+- **Definition of Done:** Creation requires a positive integer capacity; capacity updates cannot drop below confirmedCount; no update path writes confirmedCount; validator rejects out-of-range counts and non-BDT currency.
 - **Estimation assumptions:** No service-date field until `PLAN-D-01` is resolved (PLAN-A-04).
 
 ### T-012 — Staff train management API
 - **Epic / priority / effort:** E-03 / P1 / M (3).
-- **Description and scope:** Implement `POST /api/v1/trains` and `PATCH /api/v1/trains/{trainId}` with strict request bodies, required positive integer capacity on creation, rejection of later capacity/confirmedCount changes, staff role guard, and booking snapshot preservation.
+- **Description and scope:** Implement `POST /api/v1/trains` and Operator-owned `PATCH /api/v1/trains/{trainId}` with strict request bodies, capacity/confirmedCount guards, duplicate train-number protection, booking-integrity checks, and server-side authorization.
 - **Related requirements / UCs / ACs:** FR-020–FR-022, FR-025; PERM-007/PERM-008; CON-001/CON-003; UC-011; AC-UC-011-01–05, AC-UC-014-04, AC-UC-012-03 (no booking mutation).
 - **Dependencies:** T-003, T-008, T-011.
 - **Expected deliverables:** Two endpoint handlers, service, error mapping, tests.
-- **Definition of Done:** Only Operator/Admin can create/update; capacity is set at creation and immutable afterward; later fare/schedule edits do not rewrite confirmed bookings; no refund/cancel/seat fields accepted.
+- **Definition of Done:** Operator/Admin can create; only an owning Operator can update; capacity cannot drop below confirmedCount; route/fare changes are rejected when bookings exist; protected fields cannot be mass-assigned.
 - **Estimation assumptions:** Field formatting rules deferred (AMB-012) — minimal structural validation only.
 
 ### T-013 — Public train search and detail API

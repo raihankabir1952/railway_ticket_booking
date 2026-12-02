@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { trainCollection } from "./train.model.ts";
+import { ObjectId } from "mongodb";
+import { bookingCollection } from "../booking/booking.model.ts";
+import { trainCollection, type Train } from "./train.model.ts";
 import trainServices from "./train.service.ts";
 
 const validTrainRequest = {
@@ -16,6 +18,409 @@ const validTrainRequest = {
     currency: "BDT",
   },
 };
+
+const trainId = "691f1c2a4f8e5b0012345678";
+const operatorId = "operator-user-id";
+
+function makeTrain(overrides: Partial<Train> = {}): Train {
+  return {
+    _id: trainId,
+    name: "Subarna Express",
+    number: "701",
+    origin: "Dhaka",
+    destination: "Chattogram",
+    departureTime: "07:00",
+    arrivalTime: "13:00",
+    timezone: "Asia/Dhaka",
+    fare: {
+      amountMinor: 50000,
+      currency: "BDT",
+    },
+    operatorId,
+    capacity: 100,
+    confirmedCount: 4,
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
+test("loads an Operator-owned train by its id", async (t) => {
+  const ownedTrain = makeTrain();
+  const findOne = t.mock.method(
+    trainCollection,
+    "findOne",
+    async () => ownedTrain,
+  );
+  const result = await trainServices.loadMyTrainDetails(
+    trainId.toUpperCase(),
+    operatorId,
+  );
+
+  assert.deepEqual(findOne.mock.calls[0]?.arguments[0], {
+    _id: trainId,
+    operatorId,
+  });
+  assert.deepEqual(result, { status: "success", train: ownedTrain });
+});
+
+test("returns not-found when the train does not belong to the Operator", async (t) => {
+  const findOne = t.mock.method(trainCollection, "findOne", async () => null);
+
+  assert.deepEqual(
+    await trainServices.loadMyTrainDetails(trainId, operatorId),
+    { status: "not-found" },
+  );
+  assert.deepEqual(findOne.mock.calls[0]?.arguments[0], {
+    _id: trainId,
+    operatorId,
+  });
+});
+
+test("rejects an invalid train id without querying MongoDB", async (t) => {
+  const findOne = t.mock.method(trainCollection, "findOne", async () => null);
+
+  assert.deepEqual(
+    await trainServices.loadMyTrainDetails("bad-id", operatorId),
+    { status: "invalid-id" },
+  );
+  assert.equal(findOne.mock.callCount(), 0);
+});
+
+test("deletes an owned train only after confirming it has no booking history", async (t) => {
+  const trainLookup = t.mock.method(
+    trainCollection,
+    "findOne",
+    async () => makeTrain(),
+  );
+  const bookingLookup = t.mock.method(
+    bookingCollection,
+    "findOne",
+    async () => null,
+  );
+  const deleteOne = t.mock.method(trainCollection, "deleteOne", async () => ({
+    acknowledged: true,
+    deletedCount: 1,
+  }));
+
+  assert.deepEqual(
+    await trainServices.deleteTrain(trainId, operatorId),
+    { status: "deleted" },
+  );
+  assert.deepEqual(trainLookup.mock.calls[0]?.arguments[0], {
+    _id: trainId,
+    operatorId,
+  });
+  assert.deepEqual(bookingLookup.mock.calls[0]?.arguments[0], {
+    trainId: {
+      $in: [trainId, new ObjectId(trainId)],
+    },
+  });
+  assert.deepEqual(deleteOne.mock.calls[0]?.arguments[0], {
+    _id: trainId,
+    operatorId,
+  });
+});
+
+test("blocks deletion when any booking record references the train", async (t) => {
+  t.mock.method(trainCollection, "findOne", async () => makeTrain());
+  t.mock.method(bookingCollection, "findOne", async () => ({
+    _id: new ObjectId(),
+    trainId: new ObjectId(trainId),
+  }));
+  const deleteOne = t.mock.method(trainCollection, "deleteOne", async () => ({
+    acknowledged: true,
+    deletedCount: 1,
+  }));
+
+  assert.deepEqual(
+    await trainServices.deleteTrain(trainId, operatorId),
+    { status: "dependency-conflict" },
+  );
+  assert.equal(deleteOne.mock.callCount(), 0);
+});
+
+test("does not check dependencies or delete a train owned by someone else", async (t) => {
+  t.mock.method(trainCollection, "findOne", async () => null);
+  const bookingLookup = t.mock.method(
+    bookingCollection,
+    "findOne",
+    async () => null,
+  );
+  const deleteOne = t.mock.method(trainCollection, "deleteOne", async () => ({
+    acknowledged: true,
+    deletedCount: 1,
+  }));
+
+  assert.deepEqual(
+    await trainServices.deleteTrain(trainId, operatorId),
+    { status: "not-found" },
+  );
+  assert.equal(bookingLookup.mock.callCount(), 0);
+  assert.equal(deleteOne.mock.callCount(), 0);
+});
+
+test("rejects an invalid delete id without querying MongoDB", async (t) => {
+  const findOne = t.mock.method(trainCollection, "findOne", async () => null);
+
+  assert.deepEqual(
+    await trainServices.deleteTrain("not-an-object-id", operatorId),
+    { status: "invalid-id" },
+  );
+  assert.equal(findOne.mock.callCount(), 0);
+});
+
+test("updates an owned train and preserves session ownership and server fields", async (t) => {
+  const existingTrain = makeTrain();
+  const updatedTrain = makeTrain({
+    name: "Updated Express",
+    capacity: 20,
+  });
+  let trainLookupCount = 0;
+  const findOne = t.mock.method(trainCollection, "findOne", async () => {
+    trainLookupCount += 1;
+    return trainLookupCount === 1 ? existingTrain : updatedTrain;
+  });
+  const updateOne = t.mock.method(trainCollection, "updateOne", async () => ({
+    acknowledged: true,
+    matchedCount: 1,
+    modifiedCount: 1,
+    upsertedCount: 0,
+    upsertedId: null,
+  }));
+
+  const result = await trainServices.updateTrain(trainId, operatorId, {
+    name: "Updated Express",
+    capacity: 20,
+  });
+
+  assert.equal(result.status, "success");
+  assert.deepEqual(findOne.mock.calls[0]?.arguments[0], {
+    _id: trainId,
+    operatorId,
+  });
+  assert.deepEqual(updateOne.mock.calls[0]?.arguments[0], {
+    _id: trainId,
+    operatorId,
+    confirmedCount: { $lte: 20 },
+  });
+  const updateDocument = updateOne.mock.calls[0]?.arguments[1];
+  assert.ok(updateDocument);
+  if (Array.isArray(updateDocument)) {
+    assert.fail("Expected an update operator document.");
+  }
+  assert.notEqual(updateDocument.$set?.updatedAt, existingTrain.updatedAt);
+  if (result.status === "success") {
+    assert.equal(result.train.operatorId, operatorId);
+    assert.equal(result.train.name, "Updated Express");
+    assert.equal(result.train.capacity, 20);
+  }
+});
+
+test("rejects malformed ids, empty updates, and protected fields", async (t) => {
+  const findOne = t.mock.method(trainCollection, "findOne", async () => null);
+
+  assert.deepEqual(
+    await trainServices.updateTrain("not-an-object-id", operatorId, {
+      name: "New name",
+    }),
+    { status: "invalid-id" },
+  );
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, {}),
+    {
+      status: "invalid-input",
+      message: "At least one editable field is required.",
+    },
+  );
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, {
+      operatorId: "another-operator",
+    }),
+    {
+      status: "invalid-input",
+      message: "Field 'operatorId' cannot be changed.",
+    },
+  );
+  assert.equal(findOne.mock.callCount(), 0);
+});
+
+test("returns not-found for a train not owned by the Operator", async (t) => {
+  t.mock.method(trainCollection, "findOne", async () => null);
+
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, {
+      name: "Updated Express",
+    }),
+    { status: "not-found" },
+  );
+});
+
+test("rejects duplicate train numbers", async (t) => {
+  const existingTrain = makeTrain();
+  const duplicateTrain = makeTrain({
+    _id: "691f1c2a4f8e5b0012345679",
+    number: "702",
+  });
+  let trainLookupCount = 0;
+  t.mock.method(trainCollection, "findOne", async () => {
+    trainLookupCount += 1;
+    return trainLookupCount === 1 ? existingTrain : duplicateTrain;
+  });
+  const updateOne = t.mock.method(trainCollection, "updateOne", async () => ({
+    acknowledged: true,
+    matchedCount: 1,
+    modifiedCount: 1,
+    upsertedCount: 0,
+    upsertedId: null,
+  }));
+
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, { number: "702" }),
+    { status: "duplicate-number" },
+  );
+  assert.equal(updateOne.mock.callCount(), 0);
+});
+
+test("rejects capacity below confirmed tickets", async (t) => {
+  t.mock.method(trainCollection, "findOne", async () => makeTrain());
+  const updateOne = t.mock.method(trainCollection, "updateOne", async () => ({
+    acknowledged: true,
+    matchedCount: 1,
+    modifiedCount: 1,
+    upsertedCount: 0,
+    upsertedId: null,
+  }));
+
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, { capacity: 3 }),
+    { status: "capacity-conflict" },
+  );
+  assert.equal(updateOne.mock.callCount(), 0);
+});
+
+test("rechecks capacity atomically when confirmedCount changes before update", async (t) => {
+  let trainLookupCount = 0;
+  t.mock.method(trainCollection, "findOne", async () => {
+    trainLookupCount += 1;
+    return makeTrain({
+      confirmedCount: trainLookupCount === 1 ? 4 : 12,
+    });
+  });
+  const updateOne = t.mock.method(trainCollection, "updateOne", async () => ({
+    acknowledged: true,
+    matchedCount: 0,
+    modifiedCount: 0,
+    upsertedCount: 0,
+    upsertedId: null,
+  }));
+
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, { capacity: 10 }),
+    { status: "capacity-conflict" },
+  );
+  assert.deepEqual(updateOne.mock.calls[0]?.arguments[0], {
+    _id: trainId,
+    operatorId,
+    confirmedCount: { $lte: 10 },
+  });
+});
+
+test("rejects route and fare changes when bookings exist", async (t) => {
+  t.mock.method(trainCollection, "findOne", async () => makeTrain());
+  t.mock.method(bookingCollection, "findOne", async () => ({
+    _id: new ObjectId(),
+    trainId: new ObjectId(trainId),
+  }));
+  const updateOne = t.mock.method(trainCollection, "updateOne", async () => ({
+    acknowledged: true,
+    matchedCount: 1,
+    modifiedCount: 1,
+    upsertedCount: 0,
+    upsertedId: null,
+  }));
+
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, { origin: "Sylhet" }),
+    { status: "booking-conflict" },
+  );
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, {
+      fare: { amountMinor: 60000, currency: "BDT" },
+    }),
+    { status: "booking-conflict" },
+  );
+  assert.equal(updateOne.mock.callCount(), 0);
+});
+
+test("rejects malformed editable fields", async (t) => {
+  const findOne = t.mock.method(trainCollection, "findOne", async () => null);
+
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, { capacity: 2.5 }),
+    {
+      status: "invalid-input",
+      message: "capacity must be a positive integer.",
+    },
+  );
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, {
+      fare: { amountMinor: 0, currency: "BDT" },
+    }),
+    {
+      status: "invalid-input",
+      message: "fare.amountMinor must be a positive integer.",
+    },
+  );
+  assert.equal(findOne.mock.callCount(), 0);
+});
+
+test("loads only an Operator's trains in newest-first order", async (t) => {
+  const operatorId = "operator-user-id";
+  const trains = [
+    {
+      ...validTrainRequest,
+      _id: "newest-train",
+      timezone: "Asia/Dhaka" as const,
+      operatorId,
+      confirmedCount: 0,
+      createdAt: "2026-12-02T10:00:00.000Z",
+      updatedAt: "2026-12-02T10:00:00.000Z",
+    },
+    {
+      ...validTrainRequest,
+      _id: "other-operator-train",
+      timezone: "Asia/Dhaka" as const,
+      operatorId: "another-operator",
+      confirmedCount: 0,
+      createdAt: "2026-12-02T09:00:00.000Z",
+      updatedAt: "2026-12-02T09:00:00.000Z",
+    },
+  ];
+  const cursor = trainCollection.find({});
+  const find = t.mock.method(trainCollection, "find", () => cursor);
+  const sort = t.mock.method(cursor, "sort", () => cursor);
+  t.mock.method(cursor, "toArray", async () => trains);
+
+  const result = await trainServices.loadMyTrains(operatorId);
+
+  assert.deepEqual(find.mock.calls[0]?.arguments[0], { operatorId });
+  assert.deepEqual(sort.mock.calls[0]?.arguments[0], { createdAt: -1 });
+  assert.deepEqual(
+    result.map((train) => train._id),
+    ["newest-train"],
+  );
+  assert.equal(result[0]?.operatorId, operatorId);
+});
+
+test("returns an empty list when an Operator has no trains", async (t) => {
+  const cursor = trainCollection.find({});
+  t.mock.method(trainCollection, "find", () => cursor);
+  t.mock.method(cursor, "sort", () => cursor);
+  t.mock.method(cursor, "toArray", async () => []);
+
+  assert.deepEqual(await trainServices.loadMyTrains("operator-without-trains"), []);
+});
 
 test("creates an Operator train with requested capacity and session ownership", async (t) => {
   const insertOne = t.mock.method(
