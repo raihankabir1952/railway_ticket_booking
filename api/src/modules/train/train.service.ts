@@ -1,10 +1,16 @@
 import { ObjectId, type Filter } from "mongodb";
 import { bookingCollection } from "../booking/booking.model.ts";
+import type { Station } from "../station/station.model.ts";
+import stationService from "../station/station.service.ts";
 import { trainCollection, type Train } from "./train.model.ts";
 
 export interface TrainCreator {
   id: string;
   role: "OPERATOR" | "ADMIN";
+}
+
+function validTimeOrNull(value: string | null | undefined): string | null {
+  return minutesSinceMidnight(value) === null ? null : value ?? null;
 }
 
 export type OperatorTrain = Train & { operatorId: string };
@@ -60,6 +66,60 @@ export type DeleteTrainResult =
   | { status: "invalid-id" }
   | { status: "not-found" }
   | { status: "dependency-conflict" };
+
+export interface TrainSearchRouteStop {
+  name: string;
+  arrivalTime: string | null;
+  departureTime: string | null;
+  fareFromPreviousMinor: number;
+}
+
+export interface TrainSearchItem {
+  id: string;
+  name: string;
+  number: string;
+  origin: string;
+  destination: string;
+  route?: TrainSearchRouteStop[];
+  boardingStation: string;
+  destinationStation: string;
+  departureTime: string | null;
+  arrivalTime: string | null;
+  journeyDurationMinutes: number | null;
+  fare: {
+    amountMinor: number;
+    currency: "BDT";
+  };
+}
+
+export interface TrainSearchStation {
+  name: string;
+  code?: string;
+}
+
+interface SearchStationRecord extends TrainSearchStation {
+  stationIds: string[];
+}
+
+interface TrainSearchData {
+  trains: Train[];
+  stations: SearchStationRecord[];
+  stationsById: Map<string, Station>;
+}
+
+export type TrainSearchResult =
+  | { status: "success"; trains: TrainSearchItem[] }
+  | { status: "invalid-input"; message: string }
+  | { status: "station-not-found"; field: "from" | "to" };
+
+export type PublicTrainDetailsResult =
+  | {
+      status: "success";
+      train: Train;
+      route: TrainSearchRouteStop[];
+    }
+  | { status: "invalid-id" }
+  | { status: "not-found" };
 
 type ValidationResult =
   | { status: "valid"; value: CreateTrainInput }
@@ -394,6 +454,309 @@ const loadMyTrainDetails = async (
   return { status: "success", train };
 };
 
+function minutesSinceMidnight(value: string | null | undefined): number | null {
+  if (!value || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
+  const [hours, minutes] = value.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+function getJourneyDurationMinutes(
+  departureTime: string | null,
+  arrivalTime: string | null,
+): number | null {
+  const departure = minutesSinceMidnight(departureTime);
+  const arrival = minutesSinceMidnight(arrivalTime);
+  if (departure === null || arrival === null) return null;
+  return (arrival - departure + 24 * 60) % (24 * 60);
+}
+
+function findOrderedStationPair(
+  route: Train["route"],
+  fromStationIds: string[],
+  toStationIds: string[],
+): { fromIndex: number; toIndex: number } | null {
+  if (!route) return null;
+  const fromIds = new Set(fromStationIds);
+  const toIds = new Set(toStationIds);
+
+  for (let fromIndex = 0; fromIndex < route.length; fromIndex += 1) {
+    const fromStop = route[fromIndex];
+    if (!fromStop || !fromIds.has(fromStop.stationId.toHexString())) continue;
+
+    for (let toIndex = fromIndex + 1; toIndex < route.length; toIndex += 1) {
+      const toStop = route[toIndex];
+      if (toStop && toIds.has(toStop.stationId.toHexString())) {
+        return { fromIndex, toIndex };
+      }
+    }
+  }
+
+  return null;
+}
+
+function normalizeStationValue(value: string): string {
+  return value.trim().toLocaleLowerCase();
+}
+
+async function loadTrainSearchData(): Promise<TrainSearchData> {
+  const [trains, stations] = await Promise.all([
+    trainCollection.find({ status: "ACTIVE" }).toArray(),
+    stationService.loadAllStations(),
+  ]);
+  const stationsById = new Map(
+    stations
+      .filter((station) => station.isActive)
+      .map((station) => [station._id.toHexString(), station]),
+  );
+  const stationsByName = new Map(
+    stations.map((station) => [
+      normalizeStationValue(station.name),
+      station,
+    ]),
+  );
+  const searchStations = new Map<string, SearchStationRecord>();
+
+  const addSearchStation = (name: string, station?: Station) => {
+    const normalizedName = normalizeStationValue(name);
+    if (!normalizedName) return;
+
+    const existing = searchStations.get(normalizedName);
+    const record = existing ?? {
+      name: name.trim(),
+      stationIds: [],
+    };
+    if (station?.code && !record.code) record.code = station.code;
+
+    if (station) {
+      const stationId = station._id.toHexString();
+      if (!record.stationIds.includes(stationId)) {
+        record.stationIds.push(stationId);
+      }
+    }
+
+    searchStations.set(normalizedName, record);
+  };
+
+  for (const train of trains) {
+    if (train.route?.length) {
+      for (const stop of train.route) {
+        const station = stationsById.get(stop.stationId.toHexString());
+        if (station) addSearchStation(station.name, station);
+      }
+      continue;
+    }
+
+    for (const name of [train.origin, train.destination]) {
+      const station = stationsByName.get(normalizeStationValue(name));
+      if (station && !station.isActive) continue;
+      addSearchStation(name, station);
+    }
+  }
+
+  return {
+    trains,
+    stations: Array.from(searchStations.values()).sort((left, right) =>
+      left.name.localeCompare(right.name),
+    ),
+    stationsById,
+  };
+}
+
+const loadSearchStations = async (): Promise<TrainSearchStation[]> => {
+  const { stations } = await loadTrainSearchData();
+  return stations.map(({ name, code }) =>
+    code ? { name, code } : { name },
+  );
+};
+
+const loadSearchTrains = async (
+  fromValue: string,
+  toValue: string,
+): Promise<TrainSearchResult> => {
+  const from = normalizeStationValue(fromValue);
+  const to = normalizeStationValue(toValue);
+  if (!from || !to) {
+    return {
+      status: "invalid-input",
+      message: "Both from and to stations are required.",
+    };
+  }
+  if (from === to) {
+    return {
+      status: "invalid-input",
+      message: "From and to stations must be different.",
+    };
+  }
+
+  const { trains, stations, stationsById } = await loadTrainSearchData();
+  const resolveStation = (value: string) =>
+    stations.find(
+      (station) =>
+        normalizeStationValue(station.name) === value ||
+        (station.code !== undefined &&
+          normalizeStationValue(station.code) === value),
+    );
+  const fromStation = resolveStation(from);
+  if (!fromStation) return { status: "station-not-found", field: "from" };
+  const toStation = resolveStation(to);
+  if (!toStation) return { status: "station-not-found", field: "to" };
+  if (
+    normalizeStationValue(fromStation.name) ===
+    normalizeStationValue(toStation.name)
+  ) {
+    return {
+      status: "invalid-input",
+      message: "From and to stations must be different.",
+    };
+  }
+
+  const results: TrainSearchItem[] = [];
+
+  for (const train of trains) {
+    const pair = findOrderedStationPair(
+      train.route,
+      fromStation.stationIds,
+      toStation.stationIds,
+    );
+
+    if (pair && train.route) {
+      const selectedStops = train.route.slice(pair.fromIndex, pair.toIndex + 1);
+      const routeStops = train.route.map((stop) => {
+        const name = stationsById.get(stop.stationId.toHexString())?.name;
+        return name
+          ? {
+              name,
+              arrivalTime: validTimeOrNull(stop.arrivalTime),
+              departureTime: validTimeOrNull(stop.departureTime),
+              fareFromPreviousMinor: stop.fareFromPreviousMinor,
+            }
+          : null;
+      });
+      if (routeStops.some((stop) => stop === null)) continue;
+
+      const fareAmountMinor = selectedStops
+        .slice(1)
+        .reduce((total, stop) => total + stop.fareFromPreviousMinor, 0);
+      if (
+        selectedStops
+          .slice(1)
+          .some(
+            (stop) =>
+              !Number.isSafeInteger(stop.fareFromPreviousMinor) ||
+              stop.fareFromPreviousMinor < 0,
+          ) ||
+        !Number.isSafeInteger(fareAmountMinor) ||
+        fareAmountMinor <= 0
+      ) {
+        continue;
+      }
+
+      const boardingStop = selectedStops[0];
+      const destinationStop = selectedStops[selectedStops.length - 1];
+      if (!boardingStop || !destinationStop) continue;
+
+      const departureTime = validTimeOrNull(boardingStop.departureTime);
+      const arrivalTime = validTimeOrNull(destinationStop.arrivalTime);
+      results.push({
+        id: train._id,
+        name: train.name,
+        number: train.number,
+        origin: train.origin,
+        destination: train.destination,
+        route: routeStops.filter(
+          (stop): stop is NonNullable<typeof stop> => stop !== null,
+        ),
+        boardingStation: fromStation.name,
+        destinationStation: toStation.name,
+        departureTime,
+        arrivalTime,
+        journeyDurationMinutes: getJourneyDurationMinutes(
+          departureTime,
+          arrivalTime,
+        ),
+        fare: { amountMinor: fareAmountMinor, currency: "BDT" },
+      });
+      continue;
+    }
+
+    if (
+      train.route?.length ||
+      normalizeStationValue(train.origin) !==
+        normalizeStationValue(fromStation.name) ||
+      normalizeStationValue(train.destination) !==
+        normalizeStationValue(toStation.name) ||
+      !Number.isSafeInteger(train.fare.amountMinor) ||
+      train.fare.amountMinor <= 0
+    ) {
+      continue;
+    }
+
+    results.push({
+      id: train._id,
+      name: train.name,
+      number: train.number,
+      origin: train.origin,
+      destination: train.destination,
+      boardingStation: fromStation.name,
+      destinationStation: toStation.name,
+      departureTime: validTimeOrNull(train.departureTime),
+      arrivalTime: validTimeOrNull(train.arrivalTime),
+      journeyDurationMinutes: getJourneyDurationMinutes(
+        validTimeOrNull(train.departureTime),
+        validTimeOrNull(train.arrivalTime),
+      ),
+      fare: train.fare,
+    });
+  }
+
+  return { status: "success", trains: results };
+};
+
+const loadPublicTrainDetails = async (
+  id: string,
+): Promise<PublicTrainDetailsResult> => {
+  if (!/^[a-f\d]{24}$/i.test(id) || !ObjectId.isValid(id)) {
+    return { status: "invalid-id" };
+  }
+
+  const train = await trainCollection.findOne({
+    _id: id.toLowerCase(),
+    status: "ACTIVE",
+  });
+  if (!train) return { status: "not-found" };
+  const stations = await stationService.loadAllStations();
+  const stationNames = new Map(
+    stations.map((station) => [station._id.toHexString(), station.name]),
+  );
+  const route = train.route?.map((stop) => ({
+    name: stationNames.get(stop.stationId.toHexString()) ?? "",
+    arrivalTime: validTimeOrNull(stop.arrivalTime),
+    departureTime: validTimeOrNull(stop.departureTime),
+    fareFromPreviousMinor: stop.fareFromPreviousMinor,
+  }));
+  return {
+    status: "success",
+    train,
+    route:
+      route && route.length > 0
+        ? route
+        : [
+            {
+              name: train.origin,
+              arrivalTime: null,
+              departureTime: validTimeOrNull(train.departureTime),
+              fareFromPreviousMinor: 0,
+            },
+            {
+              name: train.destination,
+              arrivalTime: validTimeOrNull(train.arrivalTime),
+              departureTime: null,
+              fareFromPreviousMinor: train.fare.amountMinor,
+            },
+          ],
+  };
+};
+
 const deleteTrain = async (
   id: string,
   operatorId: string,
@@ -567,6 +930,7 @@ const createTrain = async (
     _id: new ObjectId().toHexString(),
     ...validation.value,
     timezone: "Asia/Dhaka",
+    status: "ACTIVE",
     ...(creator.role === "OPERATOR" ? { operatorId: creator.id } : {}),
     capacity: validation.value.capacity,
     confirmedCount: 0,
@@ -586,6 +950,9 @@ export default {
   loadAllTrains,
   loadMyTrains,
   loadMyTrainDetails,
+  loadSearchStations,
+  loadSearchTrains,
+  loadPublicTrainDetails,
   deleteTrain,
   updateTrain,
   createTrain,

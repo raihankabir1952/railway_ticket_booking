@@ -80,6 +80,8 @@ Full URLs in examples therefore look like `GET /api/v1/trains`.
 | Operation | Guest | Passenger | Operator | Admin | Provider |
 |---|---:|---:|---:|---:|---:|
 | `GET /trains` | Yes | Yes | Yes | Yes | No |
+| `GET /trains/search/stations` | Yes | Yes | Yes | Yes | No |
+| `GET /trains/search` | No | Yes | Yes | Yes | No |
 | `GET /trains/{trainId}` | Yes | Yes | Yes | Yes | No |
 | `GET /trains/{trainId}/availability` | Yes | Yes | Yes | Yes | No |
 | `GET /trains/my-trains` | No | No | Yes | No | No |
@@ -233,9 +235,25 @@ Search trains. Response: paginated `TrainSummary` including advisory `remainingS
 
 Query example: `?origin=Dhaka&destination=Chattogram&departureDate=2026-12-05&page=1&pageSize=20&sort=departureTime:asc`
 
+#### `GET /api/v1/trains/search`
+
+Search active trains by an ordered pair of active stations. Requires a Better Auth session; any authenticated role may search. `from` and `to` accept a station name or code and are required. `date` is an optional valid `YYYY-MM-DD` value; it is validated and carried through the client flow but is not used to filter dated schedules.
+
+```http
+GET /api/v1/trains/search?from=Dhaka&to=Natore&date=2026-12-10
+```
+
+The search response is `{ "data": [...] }`. Each result includes actual stored train identity, origin/destination, selected boarding and destination stations, available departure/arrival times, duration when calculable, and a BDT fare. Route-mapped trains include their resolved route and match only when both stations occur in the requested order; fare is the sum of per-segment fares between them. Legacy trains without a route array can match only their exact origin-to-destination pair, using the stored full-route fare; no route stops are fabricated. No date-specific schedule or live availability is asserted.
+
+Missing or invalid station criteria return `400`; a station not used by an active train returns `400 INVALID_STATION`; no matching trains returns `200` with an empty `data` array; a missing session returns `401`.
+
+#### `GET /api/v1/trains/search/stations`
+
+Return unique station names used by active trains, with a station code when one exists. Route-mapped trains contribute their ordered route stops, resolved from the Station collection. For existing trains without a route array, their stored origin and destination are used. This public endpoint lets guests choose a route before signing in.
+
 #### `GET /api/v1/trains/{trainId}`
 
-Read a single train's catalog projection. Useful for booking review. No session required. No `confirmedCount` is exposed.
+Read an active train's public catalog projection. No session is required. The projection includes its route and status and does not expose `confirmedCount` or `operatorId`.
 
 #### `GET /api/v1/trains/{trainId}/availability`
 

@@ -42,7 +42,7 @@
 
 | ID | Capability | Guest | Passenger | Operator | Admin |
 |---|---|---:|---:|---:|---:|
-| PERM-001 | Search trains | Yes | Yes | Yes | Yes |
+| PERM-001 | Search trains | No | Yes | Yes | Yes |
 | PERM-002 | Register passenger account | Yes | No | No | No |
 | PERM-003 | Log in | Yes | Yes | Yes | Yes |
 | PERM-004 | Book tickets | No | Yes | No | No |
@@ -66,15 +66,15 @@
 |---|---|
 | FR-001 | The system shall allow a Guest to register a passenger account. |
 | FR-002 | The system shall allow a registered user to log in. |
-| FR-003 | The system shall allow a Guest to search trains without logging in. |
+| FR-003 | The system shall require an authenticated user to search trains; no role-specific permission is required. |
 | FR-004 | The system shall require an authenticated Passenger before accepting a booking submission or showing passenger booking history. |
 
 ### 3.2 Train search and discovery
 
 | ID | Requirement |
 |---|---|
-| FR-005 | The system shall accept search criteria consisting of origin, destination, and departure date. |
-| FR-006 | For each matching train, the system shall display train name/number, origin, destination, departure time, arrival time, fare, and remaining seats. |
+| FR-005 | The system shall accept departure station, destination station, and journey date. The date is carried through the search flow but does not filter dated schedules until DAMB-001 is resolved. |
+| FR-006 | For each active train whose ordered route contains the selected stations in travel order, the system shall display train name/number, the complete route, selected boarding/destination stations, available times, computable journey duration, and the fare for the selected route. |
 | FR-007 | The system shall display all train times in Bangladesh timezone. |
 | FR-008 | The system shall display all fares in BDT. |
 
@@ -164,7 +164,7 @@
 |---|---|
 | CON-001 | Train capacity is a positive integer and cannot be lower than confirmedCount. |
 | CON-002 | No seat hold exists in MVP. |
-| CON-003 | Fare is fixed per train. |
+| CON-003 | Route fares are stored per consecutive stop pair; a selected journey fare is the sum of its segment fares. Legacy trains without a mapped route support exact origin-to-destination search using their existing full-route fare. |
 | CON-004 | No seat class or seat number exists in MVP. |
 | CON-005 | No per-passenger ticket limit exists; quantity is constrained only by remaining seats. |
 | CON-006 | Currency is BDT. |
@@ -200,7 +200,7 @@
 | AMB-001 | Payment-success-after-hold-expiry | Resolved by removing holds from MVP; replaced by EX-004. |
 | AMB-002 | SSLCommerz status-to-outcome mapping | Deferred to future version. |
 | AMB-003 | Email delivery failure behavior | Deferred to future version. |
-| AMB-004 | Zero-result search, invalid dates, identical origin/destination, date range | Deferred to future version. |
+| AMB-004 | Zero-result search, invalid dates, identical stations, and date range | Station search resolves date-format/past-date validation, identical-station rejection, and the zero-result state. Date ranges beyond the past-date check and date-based schedule matching remain deferred under DAMB-001. |
 | AMB-005 | Remaining-seat calculation | Resolved for MVP: `100 - confirmed tickets`. |
 | AMB-006 | Registration field validation | Deferred to future version. |
 | AMB-007 | Booking reference format | Deferred to future version. |
@@ -219,8 +219,8 @@
 
 | AC ID | Acceptance criterion | Linked requirements |
 |---|---|---|
-| AC-US-001-01 | Given valid origin, destination, and departure date, the system displays matching trains. | FR-003, FR-005 |
-| AC-US-001-02 | Each displayed train includes required train fields and remaining seats. | FR-006 |
+| AC-US-001-01 | Given a valid session, departure station, destination station, and non-past journey date, the system searches active trains whose ordered route contains the stations in travel order. | FR-003, FR-005 |
+| AC-US-001-02 | Each displayed train includes its name/number, complete route, selected boarding/destination stations, available journey times, duration when calculable, and selected-route fare. | FR-006 |
 | AC-US-001-03 | Displayed train times are in Bangladesh timezone. | FR-007 |
 | AC-US-001-04 | Displayed fares are in BDT. | FR-008 |
 

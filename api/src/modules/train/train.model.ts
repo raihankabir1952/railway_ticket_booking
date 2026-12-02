@@ -1,4 +1,14 @@
 import { db } from "../../config/db.ts";
+import type { ObjectId } from "mongodb";
+
+export type TrainStatus = "ACTIVE" | "INACTIVE";
+
+export interface TrainRouteStop {
+  stationId: ObjectId;
+  arrivalTime?: string | null;
+  departureTime?: string | null;
+  fareFromPreviousMinor: number;
+}
 
 export interface Train {
   _id: string;
@@ -13,6 +23,8 @@ export interface Train {
     amountMinor: number;
     currency: "BDT";
   };
+  route?: TrainRouteStop[];
+  status: TrainStatus;
   operatorId?: string;
   capacity: number;
   confirmedCount: number;

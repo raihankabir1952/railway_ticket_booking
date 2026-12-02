@@ -2,6 +2,7 @@
 "use client"
 import { useRouter } from "next/navigation"
 import { authClient } from "@/lib/auth-client"
+import { getReturnToFromCurrentLocation } from "@/lib/return-to"
 import { toast } from "sonner"
 import Image from "next/image"
 import Link from "next/link"
@@ -43,7 +44,7 @@ export default function LoginForm() {
       }
 
       toast.success("Login successful!")
-      router.push("/")
+      router.push(getReturnToFromCurrentLocation() ?? "/")
     } catch (error) {
       toast.error("Something went wrong!")
     } finally {
@@ -276,6 +277,14 @@ export default function LoginForm() {
               Don't have an account?{" "}
               <Link
                 href="/register"
+                onClick={(event) => {
+                  const returnTo = getReturnToFromCurrentLocation()
+                  if (!returnTo) return
+                  event.preventDefault()
+                  router.push(
+                    `/register?returnTo=${encodeURIComponent(returnTo)}`,
+                  )
+                }}
                 className="font-bold text-[#20A965] transition hover:text-[#142B45]"
               >
                 Create Account

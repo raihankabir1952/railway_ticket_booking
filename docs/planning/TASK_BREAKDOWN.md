@@ -202,13 +202,13 @@
 - **Definition of Done:** Operator/Admin can create; only an owning Operator can update; capacity cannot drop below confirmedCount; route/fare changes are rejected when bookings exist; protected fields cannot be mass-assigned.
 - **Estimation assumptions:** Field formatting rules deferred (AMB-012) — minimal structural validation only.
 
-### T-013 — Public train search and detail API
+### T-013 — Station-based train search and public detail API
 - **Epic / priority / effort:** E-03 / P0 / L (5).
-- **Description and scope:** Implement `GET /api/v1/trains`, `GET /api/v1/trains/{trainId}`, pagination, provisional sort allowlist, derived advisory `remainingSeats`, no `confirmedCount` exposure, no cache, no reservation.
-- **Related requirements / UCs / ACs:** FR-003, FR-005–FR-008; NFR-003/NFR-004/NFR-008; PERM-001; BR-001; CON-006/CON-007; UC-003, UC-004; AC-UC-003-01–04, AC-UC-004-01/02/04/05; EX-010 (no invented no-result rule).
+- **Description and scope:** Keep existing `GET /api/v1/trains` behavior unchanged; implement authenticated `GET /api/v1/trains/search` for active ordered-station matches with segment-fare totals, plus the public train-detail projection with route data. Do not apply date filtering or expose `confirmedCount` in public details.
+- **Related requirements / UCs / ACs:** FR-003, FR-005–FR-008; NFR-003/NFR-004; PERM-001; CON-003/CON-006/CON-007; UC-003, UC-004; AC-UC-003-01–08, AC-UC-004-01/02/04/05.
 - **Dependencies:** T-003, T-004, T-008, T-011.
 - **Expected deliverables:** Search/detail handlers, repository queries using the compound index, response mapping, tests.
-- **Definition of Done:** Guest can search without session; every result includes all required fields; times render in Bangladesh timezone and fares in BDT; remaining seats are advisory and derived; no state mutation occurs.
+- **Definition of Done:** Search requires a session; station order and active status are enforced; intermediate fares are summed from route data; results show complete route and selected journey details; date is carried but not used to filter schedules; no state mutation occurs.
 - **Estimation assumptions:** `departureDate` matching follows the conservative stance until `PLAN-D-01` is resolved; sort allowlist is provisional per AMB-004.
 
 ### T-014 — Advisory availability read API
@@ -222,7 +222,7 @@
 
 ### T-015 — Public search and train detail screens
 - **Epic / priority / effort:** E-03 / P0 / M (3).
-- **Description and scope:** Implement SCR-001–SCR-003 with search entry, results and details; render BDT fares, Bangladesh times, advisory remaining seats; no seat class/number/coach/seat map fields.
+- **Description and scope:** Implement SCR-001–SCR-003 with active-station selectors, login return path, ordered-route results and public details; render BDT fares and available Bangladesh-time schedule data; do not claim date-specific availability in station search.
 - **Related requirements / UCs / ACs:** FR-003, FR-005–FR-008, FR-027; NFR-003/NFR-004; PERM-001; UC-003, UC-004; AC-UC-003-01–04, AC-UC-004-01–05, AC-UC-015-03; SCR-001–003.
 - **Dependencies:** T-003, T-013.
 - **Expected deliverables:** Client screens, shared components, client-side formatting, navigation to sign-in for guests.

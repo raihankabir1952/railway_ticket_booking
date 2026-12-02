@@ -105,6 +105,77 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /trains/search/stations:
+    get:
+      tags: [Catalog]
+      operationId: listTrainSearchStations
+      summary: List stations used by active trains
+      description: |
+        Public endpoint for station selectors. It returns unique station
+        names from active train route stops. Trains without route arrays
+        contribute their stored origin and destination values.
+      x-module: catalog
+      responses:
+        '200':
+          description: Unique stations available in active train routes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainSearchStationsResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /trains/search:
+    get:
+      tags: [Catalog]
+      operationId: searchTrainsByStations
+      summary: Search active trains between ordered stations
+      description: |
+        Requires an authenticated session. Matches active trains whose route
+        contains the selected stations in travel order. The optional date is
+        validated and carried by clients but does not filter dated schedules.
+        Segment fares are summed for route-mapped trains; legacy trains match
+        only their exact origin-to-destination pair.
+      x-module: catalog
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: Departure station name or code returned by the train search stations endpoint.
+          schema:
+            type: string
+            minLength: 1
+          example: Dhaka
+        - name: to
+          in: query
+          required: true
+          description: Destination station name or code returned by the train search stations endpoint.
+          schema:
+            type: string
+            minLength: 1
+          example: Natore
+        - name: date
+          in: query
+          required: false
+          description: Validated journey date in YYYY-MM-DD format; not used for schedule filtering.
+          schema:
+            type: string
+            format: date
+          example: '2026-12-10'
+      responses:
+        '200':
+          description: Matching trains, or an empty array when none match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainSearchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /trains/my-trains:
     get:
       tags: [TrainManagement]
@@ -178,7 +249,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TrainDetail'
+                $ref: '#/components/schemas/PublicTrainDetail'
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -947,6 +1018,99 @@ components:
               type: boolean
               enum: [true]
               description: Remaining seats are advisory until payment succeeds.
+    TrainRouteStop:
+      type: object
+      required: [name, arrivalTime, departureTime, fareFromPreviousMinor]
+      properties:
+        name:
+          type: string
+          description: Station name in the train's ordered route.
+        arrivalTime:
+          type: string
+          nullable: true
+          description: Local time in Asia/Dhaka.
+          example: '16:20'
+        departureTime:
+          type: string
+          nullable: true
+          description: Local time in Asia/Dhaka.
+          example: '16:25'
+        fareFromPreviousMinor:
+          type: integer
+          minimum: 0
+          description: BDT minor-unit fare from the preceding stop; zero for the origin.
+    TrainSearchResult:
+      type: object
+      required:
+        - id
+        - name
+        - number
+        - origin
+        - destination
+        - boardingStation
+        - destinationStation
+        - departureTime
+        - arrivalTime
+        - journeyDurationMinutes
+        - fare
+      properties:
+        id:
+          type: string
+          pattern: '^[a-fA-F0-9]{24}$'
+        name:
+          type: string
+        number:
+          type: string
+        origin:
+          type: string
+        destination:
+          type: string
+        route:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrainRouteStop'
+          description: Present only when the stored train has route stops.
+        boardingStation:
+          type: string
+        destinationStation:
+          type: string
+        departureTime:
+          type: string
+          nullable: true
+          description: Departure time at the selected boarding station.
+        arrivalTime:
+          type: string
+          nullable: true
+          description: Arrival time at the selected destination station.
+        journeyDurationMinutes:
+          type: integer
+          nullable: true
+        fare:
+          $ref: '#/components/schemas/Money'
+    TrainSearchStation:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        code:
+          type: string
+    TrainSearchStationsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrainSearchStation'
+    TrainSearchResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrainSearchResult'
     TrainDetail:
       allOf:
         - $ref: '#/components/schemas/TrainBase'
@@ -962,6 +1126,25 @@ components:
             advisory:
               type: boolean
               enum: [true]
+    PublicTrainDetails:
+      allOf:
+        - $ref: '#/components/schemas/TrainDetail'
+        - type: object
+          required: [status, route]
+          properties:
+            status:
+              type: string
+              enum: [ACTIVE]
+            route:
+              type: array
+              items:
+                $ref: '#/components/schemas/TrainRouteStop'
+    PublicTrainDetailResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/PublicTrainDetails'
     MyTrainDetail:
       allOf:
         - $ref: '#/components/schemas/TrainDetail'

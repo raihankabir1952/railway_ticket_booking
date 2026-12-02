@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ObjectId } from "mongodb";
 import { bookingCollection } from "../booking/booking.model.ts";
+import stationService from "../station/station.service.ts";
 import { trainCollection, type Train } from "./train.model.ts";
 import trainServices from "./train.service.ts";
 
@@ -36,6 +37,7 @@ function makeTrain(overrides: Partial<Train> = {}): Train {
       amountMinor: 50000,
       currency: "BDT",
     },
+    status: "ACTIVE",
     operatorId,
     capacity: 100,
     confirmedCount: 4,
@@ -579,4 +581,315 @@ test("rejects invalid required fields and fare details without writing", async (
     message: "fare.currency must be BDT.",
   });
   assert.equal(insertOne.mock.callCount(), 0);
+});
+
+test("searches ordered active-route stations and sums segment fares", async (t) => {
+  const dhaka = {
+    _id: new ObjectId("691f1c2a4f8e5b0012345601"),
+    name: "Dhaka",
+    code: "DHK",
+    division: "Dhaka",
+    isActive: true,
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:00.000Z",
+  };
+  const natore = {
+    ...dhaka,
+    _id: new ObjectId("691f1c2a4f8e5b0012345602"),
+    name: "Natore",
+    code: "NAT",
+  };
+  const dinajpur = {
+    ...dhaka,
+    _id: new ObjectId("691f1c2a4f8e5b0012345603"),
+    name: "Dinajpur",
+    code: "DIN",
+  };
+  const parbatipur = {
+    ...dhaka,
+    _id: new ObjectId("691f1c2a4f8e5b0012345604"),
+    name: "Parbatipur",
+    code: "PAR",
+  };
+  const train = makeTrain({
+    origin: "Dhaka",
+    destination: "Parbatipur",
+    route: [
+      {
+        stationId: dhaka._id,
+        departureTime: "22:00",
+        fareFromPreviousMinor: 0,
+      },
+      {
+        stationId: natore._id,
+        arrivalTime: "23:00",
+        departureTime: "23:10",
+        fareFromPreviousMinor: 20000,
+      },
+      {
+        stationId: dinajpur._id,
+        arrivalTime: "01:00",
+        departureTime: "01:10",
+        fareFromPreviousMinor: 25000,
+      },
+      {
+        stationId: parbatipur._id,
+        arrivalTime: "02:00",
+        fareFromPreviousMinor: 30000,
+      },
+    ],
+  });
+  const cursor = trainCollection.find({});
+  t.mock.method(stationService, "loadAllStations", async () => [
+    dhaka,
+    natore,
+    dinajpur,
+    parbatipur,
+  ]);
+  const find = t.mock.method(trainCollection, "find", () => cursor);
+  t.mock.method(cursor, "toArray", async () => [train]);
+
+  const result = await trainServices.loadSearchTrains("Natore", "Dinajpur");
+
+  assert.equal(result.status, "success");
+  if (result.status !== "success") return;
+  assert.equal(result.trains.length, 1);
+  assert.deepEqual(result.trains[0], {
+    id: train._id,
+    name: train.name,
+    number: train.number,
+    origin: train.origin,
+    destination: train.destination,
+    route: [
+      {
+        name: "Dhaka",
+        arrivalTime: null,
+        departureTime: "22:00",
+        fareFromPreviousMinor: 0,
+      },
+      {
+        name: "Natore",
+        arrivalTime: "23:00",
+        departureTime: "23:10",
+        fareFromPreviousMinor: 20000,
+      },
+      {
+        name: "Dinajpur",
+        arrivalTime: "01:00",
+        departureTime: "01:10",
+        fareFromPreviousMinor: 25000,
+      },
+      {
+        name: "Parbatipur",
+        arrivalTime: "02:00",
+        departureTime: null,
+        fareFromPreviousMinor: 30000,
+      },
+    ],
+    boardingStation: "Natore",
+    destinationStation: "Dinajpur",
+    departureTime: "23:10",
+    arrivalTime: "01:00",
+    journeyDurationMinutes: 110,
+    fare: { amountMinor: 25000, currency: "BDT" },
+  });
+  assert.deepEqual(find.mock.calls[0]?.arguments[0], {
+    status: "ACTIVE",
+  });
+
+  const dhakaToNatore = await trainServices.loadSearchTrains("Dhaka", "Natore");
+  assert.equal(dhakaToNatore.status, "success");
+  if (dhakaToNatore.status === "success") {
+    assert.equal(dhakaToNatore.trains[0]?.fare.amountMinor, 20000);
+  }
+
+  const dhakaToParbatipur = await trainServices.loadSearchTrains(
+    "DHK",
+    "PAR",
+  );
+  assert.equal(dhakaToParbatipur.status, "success");
+  if (dhakaToParbatipur.status === "success") {
+    assert.equal(dhakaToParbatipur.trains[0]?.fare.amountMinor, 75000);
+  }
+});
+
+test("rejects a reverse journey even when both stations are on the train", async (t) => {
+  const from = {
+    _id: new ObjectId("691f1c2a4f8e5b0012345611"),
+    name: "Natore",
+    code: "NAT",
+    division: "Rajshahi",
+    isActive: true,
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:00.000Z",
+  };
+  const to = {
+    ...from,
+    _id: new ObjectId("691f1c2a4f8e5b0012345612"),
+    name: "Dinajpur",
+    code: "DIN",
+  };
+  const cursor = trainCollection.find({});
+  t.mock.method(stationService, "loadAllStations", async () => [from, to]);
+  t.mock.method(trainCollection, "find", () => cursor);
+  t.mock.method(cursor, "toArray", async () => [
+    makeTrain({
+      route: [
+        {
+          stationId: from._id,
+          departureTime: "08:00",
+          fareFromPreviousMinor: 0,
+        },
+        {
+          stationId: to._id,
+          arrivalTime: "10:00",
+          fareFromPreviousMinor: 10000,
+        },
+      ],
+    }),
+  ]);
+
+  assert.deepEqual(
+    await trainServices.loadSearchTrains("Dinajpur", "Natore"),
+    { status: "success", trains: [] },
+  );
+});
+
+test("uses stored endpoint fields without synthesizing route stops", async (t) => {
+  const dhaka = {
+    _id: new ObjectId("691f1c2a4f8e5b0012345621"),
+    name: "Dhaka",
+    code: "DHK",
+    division: "Dhaka",
+    isActive: true,
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:00.000Z",
+  };
+  const natore = {
+    ...dhaka,
+    _id: new ObjectId("691f1c2a4f8e5b0012345622"),
+    name: "Natore",
+    code: "NAT",
+  };
+  const cursor = trainCollection.find({});
+  t.mock.method(stationService, "loadAllStations", async () => [dhaka, natore]);
+  t.mock.method(trainCollection, "find", () => cursor);
+  t.mock.method(cursor, "toArray", async () => [
+    makeTrain({
+      origin: "Dhaka",
+      destination: "Natore",
+      departureTime: "10:00",
+      arrivalTime: "12:00",
+      fare: { amountMinor: 35000, currency: "BDT" },
+    }),
+  ]);
+
+  const result = await trainServices.loadSearchTrains("DHK", "NAT");
+
+  assert.equal(result.status, "success");
+  if (result.status !== "success") return;
+  assert.equal(result.trains[0]?.origin, "Dhaka");
+  assert.equal(result.trains[0]?.destination, "Natore");
+  assert.equal(result.trains[0]?.route, undefined);
+  assert.equal(result.trains[0]?.fare.amountMinor, 35000);
+  assert.equal(result.trains[0]?.journeyDurationMinutes, 120);
+});
+
+test("derives unique search stations from active train routes and endpoints", async (t) => {
+  const dhaka = {
+    _id: new ObjectId("691f1c2a4f8e5b0012345641"),
+    name: "Dhaka",
+    code: "DHK",
+    division: "Dhaka",
+    isActive: true,
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:00.000Z",
+  };
+  const natore = {
+    ...dhaka,
+    _id: new ObjectId("691f1c2a4f8e5b0012345642"),
+    name: "Natore",
+    code: "NAT",
+  };
+  const closed = {
+    ...dhaka,
+    _id: new ObjectId("691f1c2a4f8e5b0012345643"),
+    name: "Closed Station",
+    code: "CLS",
+    isActive: false,
+  };
+  const cursor = trainCollection.find({});
+  const find = t.mock.method(trainCollection, "find", () => cursor);
+  t.mock.method(stationService, "loadAllStations", async () => [
+    dhaka,
+    natore,
+    closed,
+  ]);
+  t.mock.method(cursor, "toArray", async () => [
+    makeTrain({
+      route: [
+        { stationId: dhaka._id, fareFromPreviousMinor: 0 },
+        { stationId: natore._id, fareFromPreviousMinor: 10000 },
+        { stationId: closed._id, fareFromPreviousMinor: 10000 },
+      ],
+    }),
+    makeTrain({
+      _id: "691f1c2a4f8e5b0012345644",
+      origin: "Dhaka",
+      destination: "Santahar",
+    }),
+  ]);
+
+  assert.deepEqual(await trainServices.loadSearchStations(), [
+    { name: "Dhaka", code: "DHK" },
+    { name: "Natore", code: "NAT" },
+    { name: "Santahar" },
+  ]);
+  assert.deepEqual(find.mock.calls[0]?.arguments[0], { status: "ACTIVE" });
+});
+
+test("rejects same or inactive/unknown stations", async (t) => {
+  const dhaka = {
+    _id: new ObjectId("691f1c2a4f8e5b0012345631"),
+    name: "Dhaka",
+    code: "DHK",
+    division: "Dhaka",
+    isActive: true,
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:00.000Z",
+  };
+  const inactive = {
+    ...dhaka,
+    _id: new ObjectId("691f1c2a4f8e5b0012345632"),
+    name: "Closed Station",
+    code: "CLS",
+    isActive: false,
+  };
+  t.mock.method(stationService, "loadAllStations", async () => [
+    dhaka,
+    inactive,
+  ]);
+  const cursor = trainCollection.find({});
+  const find = t.mock.method(trainCollection, "find", () => cursor);
+  t.mock.method(cursor, "toArray", async () => [
+    makeTrain({ origin: "Dhaka", destination: "Nowhere" }),
+  ]);
+
+  assert.deepEqual(await trainServices.loadSearchTrains(" ", "Dhaka"), {
+    status: "invalid-input",
+    message: "Both from and to stations are required.",
+  });
+  assert.deepEqual(await trainServices.loadSearchTrains("Dhaka", "Dhaka"), {
+    status: "invalid-input",
+    message: "From and to stations must be different.",
+  });
+  assert.deepEqual(
+    await trainServices.loadSearchTrains("Dhaka", "Closed Station"),
+    { status: "station-not-found", field: "to" },
+  );
+  assert.deepEqual(
+    await trainServices.loadSearchTrains("Dhaka", "Unknown"),
+    { status: "station-not-found", field: "to" },
+  );
+  assert.equal(find.mock.callCount(), 2);
 });

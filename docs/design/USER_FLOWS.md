@@ -12,7 +12,7 @@
 | ID | Persona | Entry point | Success outcome |
 |---|---|---|---|
 | FLOW-AUTH-01 | Guest / Passenger / Admin | Site entry, sign-in or registration | Authenticated state with role-appropriate access |
-| FLOW-SRCH-01 | Guest or authenticated user | Public search entry | Matching trains displayed |
+| FLOW-SRCH-01 | Authenticated Passenger / Operator / Admin | Search entry after sign-in | Ordered station matches displayed |
 | FLOW-TRAIN-01 | Guest or authenticated user | Search result selection | Train details and remaining seats displayed |
 | FLOW-PAX-01 | Passenger | Continue from train details | Passenger names captured for all tickets |
 | FLOW-BOOK-01 | Passenger | Booking submission | Confirmed booking after payment success and availability |
@@ -61,20 +61,25 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A[User opens search entry] --> B[Enter origin]
-    B --> C[Enter destination]
-    C --> D[Enter departure date]
+    A[User opens search entry] --> B[Select active departure station]
+    B --> C[Select distinct active destination station]
+    C --> D[Choose non-past journey date]
     D --> E[Submit search]
-    E --> F[System evaluates search criteria]
-    F --> G[Matching trains displayed]
-    G --> H[Show required train fields and remaining seats]
-    F --> ERR1[No-result or invalid-criteria behavior deferred]
+    E --> F{Authenticated?}
+    F -- No --> G[Preserve search and send Guest to login]
+    G --> H[Resume search after login]
+    F -- Yes --> I[Search active trains by ordered route]
+    H --> I
+    I --> J[Matching trains displayed]
+    J --> K[Show route, selected journey times, duration when available, and BDT fare]
+    I --> ERR1[Show no-results or API error state]
+    E --> ERR2[Show station/date validation error]
 ```
 
-**User actions:** enter origin, destination, date; submit search; select train.  
-**System responses:** display matching trains with required fields in BDT and Bangladesh timezone.  
+**User actions:** select departure and destination stations, choose a date, submit search, select a train.
+**System responses:** display active route matches with available times and selected-segment fare in BDT. The date is carried through the flow but does not filter dated schedules.
 **Success states:** matching trains displayed.  
-**Error states:** no-result presentation, invalid criteria, sorting, and identical origin/destination deferred under AMB-004.
+**Error states:** missing/identical stations, invalid or past date, no results, unauthenticated search, or API error are shown explicitly.
 
 ---
 
@@ -278,4 +283,4 @@ flowchart TD
 | DEF-010 | Name, train-field, and money formatting | AMB-012 |
 | DEF-011 | In-app refund tracking/admin exception view | AMB-013 |
 | DEF-012 | Seat hold, automatic refund, cancellation, waitlist | Product decision / future scope |
-| DEF-013 | Route topology, stops, segments, coaches, seat identity | DCON-001–DCON-005 |
+| DEF-013 | Segment-level booking, coaches, and seat identity | DCON-001–DCON-005; route topology is used for search only |

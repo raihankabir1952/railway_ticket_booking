@@ -13,7 +13,7 @@
 2. Guest is an **access state**, not a role. Only `PASSENGER`, `OPERATOR`, and `ADMIN` are roles.
 3. A supporting actor may be an external system approved by the architecture or an internal product capability that participates in the use case.
 4. Where the approved baseline defers a rule, this document records the gap. It does not invent a user flow, validation rule, status message, or notification.
-5. “Selection” in MVP means selecting one train by origin, destination, and departure date, then choosing ticket quantity and names. It does **not** mean selecting a coach, seat, segment, stop, or connecting journey.
+5. Train search selects an ordered boarding/destination station pair and a journey date. Booking still selects one whole train and ticket quantity/names; it does **not** book a segment, coach, seat, or connecting journey.
 
 ---
 
@@ -21,7 +21,7 @@
 
 | Actor ID | Actor | Type | Description | Approved basis |
 |---|---|---|---|---|
-| ACT-001 | Guest | Human access state | Unauthenticated visitor. May search but may not book or view bookings. | SRS ROLE access context, PERM-001–003 |
+| ACT-001 | Guest | Human access state | Unauthenticated visitor. May register or log in, but must log in before searching, booking, or viewing bookings. | SRS ROLE access context, PERM-001–004 |
 | ACT-002 | Passenger | Human role | External user who searches, books, pays, and views own bookings. | ROLE-001, BR-001 |
 | ACT-003 | Operator | Human role | Staff user who manages trains and views all bookings. | ROLE-002, BR-009, BR-010 |
 | ACT-004 | Admin / Administrator | Human role | Staff user who manages users/roles, trains, and views all bookings. | ROLE-003, BR-008 |
@@ -35,7 +35,7 @@
 ### Explicit non-actors and non-capabilities
 
 - Named passengers for whom tickets are bought are **data subjects** described by passenger names; they are not interactive system actors.
-- Stations, coaches, seats, intermediate stops, journey segments, holds, refunds, tickets with separate identities, and waitlists are **not actors** and are not MVP capabilities.
+- Stations and ordered route stops are reference data, not actors. Coaches, seats, segment booking, holds, refunds, tickets with separate identities, and waitlists remain outside the use-case scope.
 - Initial Admin provisioning is an operational bootstrap concern deferred under AMB-009; it is not a product use case.
 
 ---
@@ -46,7 +46,7 @@
 |---|---|---|---|---|
 | UC-001 | Register a Passenger Account | Guest | Authentication and Role Subsystem | FR-001 |
 | UC-002 | Log In and Route by Role | Guest / registered user | Authentication and Role Subsystem | FR-002 |
-| UC-003 | Search Trains by Origin, Destination, and Date | Guest or authenticated user | Catalog and Availability Subsystem | FR-003, FR-005, FR-006, FR-007, FR-008 |
+| UC-003 | Search Trains by Ordered Stations and Date | Authenticated Passenger / Operator / Admin | Catalog and Availability Subsystem | FR-003, FR-005, FR-006, FR-007, FR-008 |
 | UC-004 | Review Train Details and Advisory Availability | Guest or authenticated user | Catalog and Availability Subsystem | FR-006, FR-007, FR-008 |
 | UC-005 | Submit Booking with Quantity and Named Tickets | Passenger | Catalog and Availability Subsystem, Booking and Payment Subsystem | FR-004, FR-009, FR-010, FR-029 |
 | UC-006 | Pay Through SSLCommerz Hosted Checkout | Passenger | SSLCommerz, Booking and Payment Subsystem | FR-014 |
@@ -133,36 +133,36 @@
 
 ### UC-003 — Search Trains by Origin, Destination, and Date
 
-**Primary actor:** Guest or authenticated user (ACT-001–004)  
+**Primary actor:** Authenticated Passenger, Operator, or Admin (ACT-002–004)
 **Supporting actors:** Catalog and Availability Subsystem (ACT-008)  
-**Preconditions:** None. Login is not required.  
-**Trigger:** The actor submits origin, destination, and departure date.
+**Preconditions:** The actor has a valid session.
+**Trigger:** The actor submits a departure station, destination station, and journey date.
 
 **Main success scenario:**
 
-1. The actor provides origin, destination, and departure date.
-2. The system evaluates those search criteria.
-3. The system displays matching trains.
-4. Each result shows train name/number, origin, destination, departure time, arrival time, fare, and remaining seats.
-5. Times are displayed in Bangladesh timezone and fares are displayed in BDT.
+1. The actor selects distinct active departure and destination stations and a non-past journey date.
+2. The system matches active trains whose ordered route contains both stations in that order.
+3. The system displays each matching train's name/number, complete route, selected boarding/destination, available times, duration when calculable, and BDT fare for the selected route.
+4. Route-mapped train fares are calculated from the segment fares between the selected stops; legacy trains can match only their exact endpoints.
+5. The selected date is shown and carried through the search flow, but does not filter date-specific schedules.
 
 **Alternative flows:**
 
-- A1 — The actor selects a result and proceeds to UC-004.
-- A2 — An authenticated user performs the same public search; role does not change search results.
+- A1 — A Guest selects Search. The application preserves the criteria through login and resumes the search after successful authentication.
+- A2 — The actor opens train details for a matching result.
 
 **Exception flows:**
 
-- E1 — No trains match. Final presentation behavior is deferred under AMB-004.
-- E2 — Date, origin/destination, sort, or date-range inputs require validation not yet defined. Behavior is deferred under AMB-004.
-- E3 — Identical origin and destination are submitted. Result semantics are deferred under AMB-004.
+- E1 — No trains match. The application displays an explicit empty state.
+- E2 — A station is missing/inactive, stations are identical, or the date is invalid/past. The application reports a validation error and does not display successful results.
+- E3 — Search fails or the session has expired. The application reports the API error; an unauthenticated actor can log in and return to the same search.
 
 **Postconditions:**
 
 - Matching train data has been displayed.
 - No booking, hold, reservation, or capacity change has been created.
 
-**Related requirements:** FR-003, FR-005, FR-006, FR-007, FR-008, PERM-001, BR-001; deferred: AMB-004, DAMB-001.
+**Related requirements:** FR-003, FR-005, FR-006, FR-007, FR-008, PERM-001; date-based schedule matching remains deferred under DAMB-001.
 
 ---
 
@@ -190,7 +190,7 @@
 **Exception flows:**
 
 - E1 — The selected train no longer represents an approved dated-service occurrence. The Train-versus-dated-service ambiguity remains unresolved under DAMB-001; no dated-service lifecycle is invented here.
-- E2 — The actor attempts to select a seat, coach, class, intermediate stop, segment, or connecting journey. Those capabilities do not exist in MVP.
+- E2 — The actor attempts to select a seat, coach, class, booked segment, or connecting journey. Those booking capabilities do not exist in MVP; intermediate stations may be used for search.
 
 **Postconditions:**
 
@@ -550,7 +550,7 @@
 
 **Alternative flows:**
 
-- A1 — Guest searches trains; this is permitted.
+- A1 — Guest attempts to search trains; the application requires login and preserves the selected search.
 - A2 — Passenger books and views own bookings; these are permitted.
 - A3 — Operator/Admin manage trains and view all bookings; these are permitted.
 - A4 — Admin manages users and roles; this is permitted.
@@ -629,7 +629,8 @@ These items are intentionally not resolved as use case behavior.
 | DAMB-001 | Train template versus specific dated service | Departure date is accepted in search; occurrence identity/matching semantics remain unresolved. |
 | DAMB-005 | Booking identity before confirmation | Pending booking exists as a workflow concept; no product-visible reference is defined. |
 | DAMB-009 | Paid-but-unconfirmed tracking | Passenger notice exists; tracking remains outside the application. |
-| DCON-001–DCON-005 | Full route topology, stops, journey segments, coaches, seats | Out of MVP; no journey/seat-selection use case is invented. |
+| DCON-001–DCON-003 | Segment-level booking or connecting journeys | No segment or connecting-journey booking is implemented; ordered route stops and segment fares are used for search only. |
+| DCON-004–DCON-005 | Coaches and seat identity | Out of MVP; no seat-selection use case is invented. |
 | EX-011 | Duplicate booking submissions/repeated payment confirmations | Technical idempotency required; product behavior deferred. |
 | EX-012 | Staff need to identify manual refunds | No in-app view; no workflow invented. |
 

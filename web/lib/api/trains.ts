@@ -1,4 +1,11 @@
-import type { Train, TrainDetails, TrainWriteInput } from "@/types/train"
+import type {
+  PublicTrainDetails,
+  Train,
+  TrainDetails,
+  TrainRoutePoint,
+  TrainSearchResult,
+  TrainWriteInput,
+} from "@/types/train"
 
 const apiBaseUrl = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
@@ -70,6 +77,58 @@ function isTrainDetailsResponse(
   return isRecord(value) && isTrainDetails(value.data)
 }
 
+function isTrainRoutePoint(value: unknown): value is TrainRoutePoint {
+  return (
+    isRecord(value) &&
+    typeof value.name === "string" &&
+    (value.arrivalTime === null || typeof value.arrivalTime === "string") &&
+    (value.departureTime === null ||
+      typeof value.departureTime === "string") &&
+    typeof value.fareFromPreviousMinor === "number"
+  )
+}
+
+function isTrainSearchResult(value: unknown): value is TrainSearchResult {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.name === "string" &&
+    typeof value.number === "string" &&
+    typeof value.origin === "string" &&
+    typeof value.destination === "string" &&
+    (value.route === undefined ||
+      (Array.isArray(value.route) && value.route.every(isTrainRoutePoint))) &&
+    typeof value.boardingStation === "string" &&
+    typeof value.destinationStation === "string" &&
+    (value.departureTime === null ||
+      typeof value.departureTime === "string") &&
+    (value.arrivalTime === null || typeof value.arrivalTime === "string") &&
+    (value.journeyDurationMinutes === null ||
+      typeof value.journeyDurationMinutes === "number") &&
+    isRecord(value.fare) &&
+    typeof value.fare.amountMinor === "number" &&
+    value.fare.currency === "BDT"
+  )
+}
+
+function isPublicTrainDetails(
+  value: unknown,
+): value is PublicTrainDetails {
+  return (
+    isTrainDetails(value) &&
+    isRecord(value) &&
+    value.status === "ACTIVE" &&
+    Array.isArray(value.route) &&
+    value.route.every(isTrainRoutePoint)
+  )
+}
+
+function isPublicTrainDetailsResponse(
+  value: unknown,
+): value is { data: PublicTrainDetails } {
+  return isRecord(value) && isPublicTrainDetails(value.data)
+}
+
 async function getErrorMessage(
   response: Response,
   serviceName: string,
@@ -123,6 +182,81 @@ export class TrainApiError extends Error {
     super(message)
     this.name = "TrainApiError"
   }
+}
+
+export async function searchTrains(
+  from: string,
+  to: string,
+  date: string,
+  signal?: AbortSignal,
+): Promise<TrainSearchResult[]> {
+  const params = new URLSearchParams({ from, to, date })
+  const response = await fetch(
+    `${trainsEndpoint}/search?${params.toString()}`,
+    {
+      cache: "no-store",
+      credentials: "include",
+      signal,
+    },
+  )
+
+  if (!response.ok) {
+    throw new TrainApiError(
+      await getErrorMessage(response, "train search"),
+      response.status,
+    )
+  }
+
+  let payload: unknown
+  try {
+    payload = await response.json()
+  } catch {
+    throw new Error("The train search service returned invalid JSON.")
+  }
+
+  if (
+    !isRecord(payload) ||
+    !Array.isArray(payload.data) ||
+    !payload.data.every(isTrainSearchResult)
+  ) {
+    throw new Error("The train search service returned unexpected data.")
+  }
+
+  return payload.data
+}
+
+export async function getPublicTrainDetails(
+  trainId: string,
+  signal?: AbortSignal,
+): Promise<PublicTrainDetails> {
+  const response = await fetch(
+    `${trainsEndpoint}/${encodeURIComponent(trainId)}`,
+    {
+      cache: "no-store",
+      credentials: "include",
+      signal,
+    },
+  )
+
+  if (!response.ok) {
+    throw new TrainApiError(
+      await getErrorMessage(response, "trains"),
+      response.status,
+    )
+  }
+
+  let payload: unknown
+  try {
+    payload = await response.json()
+  } catch {
+    throw new Error("The trains service returned invalid JSON.")
+  }
+
+  if (!isPublicTrainDetailsResponse(payload)) {
+    throw new Error("The trains service returned data in an unexpected format.")
+  }
+
+  return payload.data
 }
 
 export async function getMyTrainDetails(

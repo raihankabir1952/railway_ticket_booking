@@ -63,28 +63,28 @@ flowchart LR
 
 | Attribute | Specification |
 |---|---|
-| Purpose | Allow a user to search trains by origin, destination, and departure date. |
-| Audience | Guest, Passenger, Operator, Admin |
+| Purpose | Allow an authenticated user to search active trains between ordered stations and carry a journey date through the flow. |
+| Audience | Passenger, Operator, Admin |
 | Entry points | Site entry, home navigation |
-| Primary content | Search criteria for origin, destination, and departure date. |
-| User actions | Enter criteria; submit search. |
-| System response | Displays matching trains on SCR-002. |
-| Success state | Valid criteria submitted and results displayed. |
-| Error states | Invalid date, no results, identical origin/destination, and sorting deferred under AMB-004. |
+| Primary content | Searchable active-station selectors for departure and destination, plus journey date. |
+| User actions | Select distinct stations; choose a non-past date; submit search. |
+| System response | Requires sign-in for Guests, preserves criteria through login, then displays matching trains on SCR-002. |
+| Success state | Ordered-route matches are displayed; journey date is carried but does not filter dated schedules. |
+| Error states | Missing/identical stations, invalid or past date, empty results, and API errors have explicit states. |
 
 ### SCR-002 — Search Results
 
 | Attribute | Specification |
 |---|---|
 | Purpose | Show matching trains and enough information to choose one. |
-| Audience | Guest and authenticated users |
+| Audience | Authenticated users |
 | Entry points | SCR-001 |
-| Primary content | Train name/number, origin, destination, departure time, arrival time, fare in BDT, remaining seats. |
+| Primary content | Train name/number, complete route, selected boarding/destination stations, available times, duration when calculable, and selected-route fare in BDT. No live availability is asserted. |
 | User actions | Select a train; return to search criteria. |
 | System response | Opens SCR-003. |
 | Success state | Matching trains displayed. |
-| Error states | No-result presentation deferred under AMB-004. |
-| Data rules | Times use Bangladesh timezone. Remaining seats are advisory before payment. |
+| Error states | Explicit no-results, invalid-search, authentication, and API error states. |
+| Data rules | Times use Bangladesh timezone; date is not a schedule filter; fare is for the selected station pair. |
 
 ### SCR-003 — Train Details and Availability
 
@@ -307,5 +307,5 @@ flowchart LR
 | SDEF-008 | Empty booking history screen | No approved requirement |
 | SDEF-009 | In-app refund tracking/admin exception screen | AMB-013 |
 | SDEF-010 | Seat hold screens/timer | Future version |
-| SDEF-011 | Route map, stop list, journey segment, coach, or seat map screens | DCON-001–DCON-005 |
+| SDEF-011 | Segment-booking, coach, or seat map screens | DCON-001–DCON-005 |
 | SDEF-012 | Cancellation/refund workflow screens | Future version |

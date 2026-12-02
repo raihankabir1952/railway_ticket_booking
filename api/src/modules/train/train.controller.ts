@@ -42,6 +42,97 @@ const getAllTrains = async (req: Request, res: Response) => {
   res.send({ data: trains });
 };
 
+function queryValue(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const parsedDate = new Date(Date.UTC(year, month - 1, day));
+  return (
+    parsedDate.getUTCFullYear() === year &&
+    parsedDate.getUTCMonth() === month - 1 &&
+    parsedDate.getUTCDate() === day
+  );
+}
+
+const searchTrains = async (req: Request, res: Response) => {
+  const from = queryValue(req.query.from);
+  const to = queryValue(req.query.to);
+  const date = queryValue(req.query.date);
+
+  if (from === null || to === null) {
+    res.status(400).json({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "from and to must each be a single station name or code.",
+      },
+    });
+    return;
+  }
+
+  if (date !== null && !isCalendarDate(date)) {
+    res.status(400).json({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "date must be a valid YYYY-MM-DD date.",
+      },
+    });
+    return;
+  }
+
+  try {
+    const result = await trainServices.loadSearchTrains(from, to);
+    if (result.status === "invalid-input") {
+      res.status(400).json({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: result.message,
+        },
+      });
+      return;
+    }
+
+    if (result.status === "station-not-found") {
+      res.status(400).json({
+        error: {
+          code: "INVALID_STATION",
+          message: `The selected ${result.field} station is not available on an active train route.`,
+        },
+      });
+      return;
+    }
+
+    res.status(200).json({ data: result.trains });
+  } catch (error: unknown) {
+    console.error("Failed to search trains:", error);
+    res.status(500).json({
+      error: {
+        code: "INTERNAL_ERROR",
+        message: "An unexpected error occurred.",
+      },
+    });
+  }
+};
+
+const getSearchStations = async (_req: Request, res: Response) => {
+  res.set("Cache-Control", "no-store");
+
+  try {
+    const stations = await trainServices.loadSearchStations();
+    res.status(200).json({ data: stations });
+  } catch (error: unknown) {
+    console.error("Failed to load train search stations:", error);
+    res.status(500).json({
+      error: {
+        code: "INTERNAL_ERROR",
+        message: "An unexpected error occurred.",
+      },
+    });
+  }
+};
+
 const getMyTrains = async (_req: Request, res: Response) => {
   const creator: unknown = res.locals.trainCreator;
 
@@ -73,6 +164,50 @@ const getMyTrains = async (_req: Request, res: Response) => {
       operatorId: train.operatorId,
     })),
   });
+};
+
+const getTrainDetails = async (req: Request, res: Response) => {
+  try {
+    const trainId = Array.isArray(req.params.id)
+      ? (req.params.id[0] ?? "")
+      : req.params.id;
+    const result = await trainServices.loadPublicTrainDetails(trainId);
+
+    if (result.status === "invalid-id") {
+      res.status(400).json({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Train id must be a valid MongoDB ObjectId.",
+        },
+      });
+      return;
+    }
+    if (result.status === "not-found") {
+      res.status(404).json({
+        error: {
+          code: "NOT_FOUND",
+          message: "Train not found.",
+        },
+      });
+      return;
+    }
+
+    res.status(200).json({
+      data: {
+        ...toTrainDetail(result.train),
+        status: result.train.status,
+        route: result.route,
+      },
+    });
+  } catch (error: unknown) {
+    console.error("Failed to load public train details:", error);
+    res.status(500).json({
+      error: {
+        code: "INTERNAL_ERROR",
+        message: "An unexpected error occurred.",
+      },
+    });
+  }
 };
 
 const getMyTrainDetails = async (req: Request, res: Response) => {
@@ -359,6 +494,9 @@ const createTrain = async (req: Request, res: Response) => {
 
 export default {
   getAllTrains,
+  getSearchStations,
+  searchTrains,
+  getTrainDetails,
   getMyTrains,
   getMyTrainDetails,
   deleteTrain,

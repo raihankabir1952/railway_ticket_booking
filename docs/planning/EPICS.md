@@ -18,7 +18,7 @@
 | Priority | `P0` = MVP/release gate or critical correctness; `P1` = required for MVP scope; `P2` = quality/optimization after core MVP is working. Priorities are proposed, not approved. |
 | Effort | Relative size classes only: `XS=1`, `S=2`, `M=3`, `L=5`, `XL=8` **relative points**. These are uncalibrated planning assumptions, not hours or days. See `TASK_BREAKDOWN.md` section 2 for estimation assumptions. |
 | Assumptions | Prefix `PLAN-A-nn` for stated working assumptions; `PLAN-D-nn` for unresolved decisions that must be settled by a named owner. |
-| Out of MVP | Holds, cancellation, refund workflow, automatic refund, in-app refund tracking, waitlist, seat class/number/coach, route topology, manual staff booking creation/amendment. No implementation task is created for these. |
+| Out of MVP | Holds, cancellation, refund workflow, automatic refund, in-app refund tracking, waitlist, seat class/number/coach, segment-level booking, manual staff booking creation/amendment. No implementation task is created for these. |
 
 ---
 
@@ -28,7 +28,7 @@
 |---|---|---|---|---:|---|
 | E-01 | Foundations, contracts and database | Establish two deployables, shared API contracts, transaction-capable data store, indexes and config before feature work | T-001–T-004 | 14 | M0, M1 |
 | E-02 | Identity and authorization | Better Auth registration/login, server-owned roles, permission matrix, admin user/role management | T-006–T-010 | 18 | M2, M5 |
-| E-03 | Catalog and availability | Train management, public search/detail, advisory availability, timezone and BDT display | T-011–T-016 | 21 | M2 |
+| E-03 | Catalog and availability | Train management, authenticated station search, public detail/availability, timezone and BDT display | T-011–T-016 | 21 | M2 |
 | E-04 | Booking and capacity correctness | Pending booking, named tickets, atomic payment-success confirmation, immutability, history, outcome UI | T-017–T-023 | 30 | M2, M3, M4 |
 | E-05 | Payment integration | SSLCommerz hosted checkout, verified IPN/callback, idempotent provider outcomes | T-024–T-026 | 13 | M3 |
 | E-06 | Notifications | Post-commit confirmation email with content derived from the confirmed booking | T-027 | 3 | M3 |
@@ -88,11 +88,11 @@
 
 ### E-03 — Catalog and availability
 
-**Objective:** Let staff maintain trains and let anyone search trains with advisory remaining seats, Bangladesh times and BDT fares.
+**Objective:** Let staff maintain trains and let authenticated users search active ordered routes with Bangladesh times and BDT fares.
 
-**In scope:** `trains` model with positive integer capacity and authoritative `confirmedCount`; Operator-owned train updates with capacity and booking-integrity guards; public search/detail/availability reads; derived `remainingSeats`; provisional sort allowlist; search/detail/staff screens SCR-001–003 and SCR-013–016.
+**In scope:** `trains` model with positive integer capacity and authoritative `confirmedCount`; optional ordered route stops with segment fares; Operator-owned train updates with capacity and booking-integrity guards; authenticated station search, public detail/availability reads, and the derived `remainingSeats` availability endpoint; search/detail/staff screens SCR-001–003 and SCR-013–016.
 
-**Not in scope:** dated-service lifecycle until `PLAN-D-01` is resolved; stations collection; stops/segments/coaches/seats; availability cache; final search validation/empty-state product rules (AMB-004 deferred).
+**Not in scope:** dated-service lifecycle until `PLAN-D-01` is resolved; automated route maintenance through existing train APIs; segment booking; coaches/seats; availability cache; live availability in station-search results.
 
 **Requirements addressed:** FR-003, FR-005–FR-008, FR-020–FR-022; NFR-003/NFR-004/NFR-008; PERM-001/PERM-007/PERM-008; BINV-001/BINV-006/BINV-017; CON-001/CON-003/CON-006/CON-007; AC-UC-003/004/011/012 series.
 

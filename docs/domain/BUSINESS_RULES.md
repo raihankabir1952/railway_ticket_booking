@@ -102,7 +102,7 @@ flowchart TD
 
 | Capability | Allowed roles | All others |
 |---|---|---|
-| Search trains | Guest, Passenger, Operator, Admin | Not applicable |
+| Search trains | Passenger, Operator, Admin | Guest must log in |
 | Register passenger account | Guest | Denied |
 | Book tickets | Passenger | Denied |
 | View own bookings | Passenger | Denied |
@@ -142,7 +142,7 @@ All deferred items are explicitly out of MVP scope and will be handled in a futu
 | DRULE-003 | In-app refund tracking/admin exception view | AMB-013 |
 | DRULE-004 | SSLCommerz failure/cancel/pending/unknown status mapping | AMB-002 |
 | DRULE-005 | Confirmation email retry and fallback | AMB-003 |
-| DRULE-006 | Zero-result search, invalid dates, identical origin/destination, unusual date ranges | AMB-004 |
+| DRULE-006 | Dated-service matching semantics and unusual date ranges | DAMB-001 / AMB-004; input date format, past dates, identical stations, and empty results are handled by station search |
 | DRULE-007 | Passenger registration field validation | AMB-006 |
 | DRULE-008 | Booking reference format | AMB-007 |
 | DRULE-009 | Product handling of duplicate submissions/repeated confirmations | AMB-008 |
@@ -150,7 +150,7 @@ All deferred items are explicitly out of MVP scope and will be handled in a futu
 | DRULE-011 | Support path for payment or booking issues | AMB-010 |
 | DRULE-012 | Performance, uptime, accessibility, browser/device, retention, and audit rules | AMB-011 |
 | DRULE-013 | Formatting rules for names, train fields, and money | AMB-012 |
-| DRULE-014 | Route topology, intermediate stops, journey segments, coaches, and seat identity | DCON-001–DCON-005 |
+| DRULE-014 | Segment-level booking, connecting journeys, coaches, and seat identity | DCON-001–DCON-005; route stops and segment fares are used for search only |
 
 ---
 
@@ -158,7 +158,7 @@ All deferred items are explicitly out of MVP scope and will be handled in a futu
 
 | Term | Meaning |
 |---|---|
-| Displayed remaining seats | `100 - confirmed tickets` shown during search and booking review. It is advisory before payment. |
+| Displayed remaining seats | `100 - confirmed tickets` when shown during availability or booking review. It is advisory before payment; station-search results do not claim live availability. |
 | Availability check | Current capacity check performed when payment succeeds. |
 | Confirmed booking | Booking created only after payment success and sufficient current availability. |
 | Paid-unconfirmed | Payment succeeded but no booking was confirmed because tickets were unavailable. |

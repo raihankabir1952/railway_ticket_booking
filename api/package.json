@@ -8,7 +8,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/modules/users/user.service.test.ts src/modules/train/train.service.test.ts"
+    "test": "tsx --test src/modules/users/user.service.test.ts src/modules/train/train.service.test.ts",
+    "migrate:train-search-status": "tsx src/scripts/backfill-train-search-status.ts"
   },
   "keywords": [],
   "author": "",

@@ -50,3 +50,33 @@ export interface TrainDetails {
   createdAt?: string
   updatedAt?: string
 }
+
+export interface TrainRoutePoint {
+  name: string
+  arrivalTime: string | null
+  departureTime: string | null
+  fareFromPreviousMinor: number
+}
+
+export interface TrainSearchResult {
+  id: string
+  name: string
+  number: string
+  origin: string
+  destination: string
+  route?: TrainRoutePoint[]
+  boardingStation: string
+  destinationStation: string
+  departureTime: string | null
+  arrivalTime: string | null
+  journeyDurationMinutes: number | null
+  fare: {
+    amountMinor: number
+    currency: "BDT"
+  }
+}
+
+export interface PublicTrainDetails extends TrainDetails {
+  status: "ACTIVE"
+  route: TrainRoutePoint[]
+}

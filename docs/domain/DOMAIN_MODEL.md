@@ -30,7 +30,7 @@ The MVP domain excludes:
 - In-app refund tracking/admin exception view
 - Cancellation, refund workflow, and waitlist
 - Seat classes, seat numbers, coaches, and individual seat identity
-- Intermediate stops, journey segments, and multi-leg journeys
+- Segment-level booking and multi-leg journeys
 - Manual staff creation or amendment of bookings
 
 ---
@@ -42,7 +42,7 @@ The MVP domain excludes:
 | ID | Entity | Responsibility | SRS basis |
 |---|---|---|---|
 | ENT-001 | `Account` | Represents a registered user with one role. | FR-001, FR-002, ROLE-001–003 |
-| ENT-002 | `Train` | Represents a bookable train with schedule, origin/destination pair, fare, and capacity configured at creation. | FR-006, FR-020–FR-022 |
+| ENT-002 | `Train` | Represents a bookable train with schedule, an optional ordered station route with per-segment fares, status, and capacity configured at creation. | FR-006, FR-020–FR-022 |
 | ENT-003 | `Booking` | Represents a passenger’s ticket request and its confirmation outcome. | FR-004, FR-009–FR-013, FR-015 |
 | ENT-004 | `Payment` | Represents the payment outcome associated with a booking. Exact identity is unresolved. | FR-014, FR-015, AMB-002 |
 
@@ -51,8 +51,8 @@ The MVP domain excludes:
 | ID | Value object | Definition | SRS basis |
 |---|---|---|---|
 | VO-001 | `Role` | One of `PASSENGER`, `OPERATOR`, or `ADMIN`. | ROLE-001–003 |
-| VO-002 | `StationRef` | An origin or destination reference. Exact format is unresolved. | FR-005, FR-006, AMB-012 |
-| VO-003 | `RouteKey` | MVP route concept: origin plus destination only. It is not a full path topology. | FR-005, FR-006 |
+| VO-002 | `StationRef` | A station identifier resolved through the existing stations collection; legacy train endpoints remain strings. | FR-005, FR-006 |
+| VO-003 | `RouteKey` | An ordered route of station references; search requires the boarding station before the destination. Booking remains train-level. | FR-005, FR-006 |
 | VO-004 | `Schedule` | Departure time, arrival time, and Bangladesh timezone context. Date binding is unresolved. | FR-006, FR-007, FR-020, DAMB-001 |
 | VO-005 | `Money` | An amount expressed in BDT. | FR-008, FR-017, CON-006 |
 | VO-006 | `SeatInventory` | Count-based inventory: per-train capacity set at creation and confirmed count. Remaining seats = capacity − confirmed tickets. | FR-013, NFR-001, AMB-005 resolved |
@@ -67,13 +67,13 @@ The MVP domain excludes:
 
 ### 2.3 Deferred domain concepts
 
-These concepts are **not part of the MVP model**.
+Search route topology is in the MVP model; seat identity and other listed deferred concepts are not.
 
 | ID | Concept | MVP status | Reason |
 |---|---|---|---|
-| DCON-001 | Full `Route` topology | Deferred | SRS defines only origin and destination search fields. |
-| DCON-002 | `IntermediateStop` | Deferred | No SRS requirement defines stops. |
-| DCON-003 | `JourneySegment` | Deferred | Segments require stops, which are out of MVP scope. |
+| DCON-001 | Search route topology | Resolved for train search | Train may contain an optional ordered route; this does not create segment booking. |
+| DCON-002 | Intermediate search stop | Resolved for train search | Route stops reference active Station records and may carry arrival/departure times. |
+| DCON-003 | Search fare segment | Resolved for train search | Fare from each stop is stored on the following stop; selected-route fare sums those segment values. |
 | DCON-004 | `Coach` | Deferred | Seat class and seat number selection are explicitly excluded. |
 | DCON-005 | `Seat` identity | Deferred | MVP uses count-based capacity only. |
 | DCON-006 | Ticket number | Deferred | Only booking reference is required. |
@@ -316,7 +316,7 @@ These are domain responsibilities, not technical components.
 
 | ID | Service | Responsibility | SRS/domain basis |
 |---|---|---|---|
-| DSVC-001 | `TrainSearchService` | Match trains using origin, destination, and departure date. Matching semantics are deferred. | FR-005, FR-006, AMB-004 |
+| DSVC-001 | `TrainSearchService` | Match active trains using ordered station references and sum the selected route's segment fares; date is carried but does not filter schedules. | FR-005, FR-006, DAMB-001 |
 | DSVC-002 | `AvailabilityReadService` | Report remaining seats as capacity minus confirmed tickets. | FR-006, FR-009 |
 | DSVC-003 | `PaymentOutcomeService` | Accept provider-reported success as the only defined MVP outcome. Other outcomes are deferred. | FR-014, FR-015, AMB-002 |
 | DSVC-004 | `AvailabilityConfirmationService` | At payment success, atomically evaluate current availability and decide whether the booking can be confirmed. | FR-011, FR-012, NFR-001 |
@@ -444,37 +444,37 @@ stateDiagram-v2
 
 | Concept | MVP treatment | Domain status | SRS basis |
 |---|---|---|---|
-| Route | Origin/destination pair only, represented by `RouteKey`. No topology. | In MVP, limited form. | FR-005, FR-006 |
-| Intermediate stop | Not modeled in MVP. No requirement defines stop order, names, or timing. | Deferred. | No SRS requirement |
+| Route | Optional ordered station references with per-stop times and fare from the preceding stop. | In MVP for search; managed manually until train APIs support route editing. | FR-005, FR-006 |
+| Intermediate stop | Search route entry referencing a Station record; stations must be active for selection. | In MVP for search only. | FR-005, FR-006 |
 | Schedule | Departure time, arrival time, and Bangladesh timezone. Date binding to a specific occurrence is unresolved. | In MVP, partial. | FR-006, FR-007, FR-020, DAMB-001 |
-| Journey segment | Not modeled in MVP because segments require stops. | Deferred. | No SRS requirement |
+| Journey segment | Fare/time relationship between consecutive route stops; no segment booking exists. | In MVP for fare calculation only. | FR-006, CON-003 |
 | Coach | Not modeled in MVP. | Deferred. | FR-027, CON-004 |
 | Seat | Only count-based capacity exists. No seat identity or selection. | In MVP as a count, not an entity. | FR-013, CON-001, FR-027 |
 | Seat hold | Removed from MVP. | Future version. | FR-029 |
 
-### Future-only topology sketch
+### Search route and future-only seat topology
 
 ```mermaid
 classDiagram
     direction LR
 
-    class FullRoute {
-        <<Future Only>>
-        +OrderedStopSequence stops
+    class Train {
+        +TrainStatus status
+        +OrderedRoute route
     }
 
-    class IntermediateStop {
-        <<Future Only>>
-        +StationRef station
+    class Station {
+        +StationId id
+        +StationName name
+        +StationCode code
+        +Boolean isActive
+    }
+
+    class RouteStop {
+        +StationId stationId
         +TimeOnly arrivalTime
         +TimeOnly departureTime
-    }
-
-    class JourneySegment {
-        <<Future Only>>
-        +StopRef fromStop
-        +StopRef toStop
-        +Money segmentFare
+        +Money fareFromPrevious
     }
 
     class Coach {
@@ -489,11 +489,11 @@ classDiagram
         +SeatStatus status
     }
 
-    FullRoute "1" --> "2..*" IntermediateStop : ordered stops
-    IntermediateStop "1" --> "0..*" JourneySegment : segments
+    Train "1" --> "0..*" RouteStop : ordered search route
+    RouteStop "*" --> "1" Station : references
     Coach "1" *-- "1..*" Seat : contains
 
-    note for FullRoute "Not part of MVP. SRS defines only origin and destination."
+    note for Train "Route stops and per-segment fares support search; bookings remain train-level."
     note for Coach "Not part of MVP. Seat classes and numbers are excluded."
     note for Seat "Not part of MVP. Capacity is count-based only."
 ```
@@ -505,7 +505,7 @@ classDiagram
 | Term | Meaning in this project |
 |---|---|
 | Account | A registered user with a role. |
-| Guest | An unauthenticated visitor who may search but not book. |
+| Guest | An unauthenticated visitor who may register or log in, but must authenticate before train search or booking. |
 | Passenger | A user role that can book and view own bookings. |
 | Operator | A staff role that can manage trains and view all bookings. |
 | Admin | A staff role that can manage users/roles and has full staff visibility. |
@@ -536,13 +536,13 @@ classDiagram
 | ID | Ambiguity | Linked SRS item | MVP treatment |
 |---|---|---|---|
 | DAMB-001 | Is a `Train` a reusable schedule template or a specific dated service? | AMB-004, AMB-011 | Unresolved; no dated-service lifecycle defined. |
-| DAMB-002 | Should the full route contain ordered intermediate stops? | No direct SRS requirement | Out of MVP. |
-| DAMB-003 | What defines a journey segment between stops? | No direct SRS requirement | Out of MVP. |
+| DAMB-002 | Should the full route contain ordered intermediate stops? | FR-005, FR-006 | Resolved for search: an optional ordered list of station references with times. |
+| DAMB-003 | What defines a journey segment between stops? | FR-006, CON-003 | Resolved for search fare calculation only: each stop stores the fare from its preceding stop; bookings are not segment-level. |
 | DAMB-004 | Are coaches and seats modeled as identities in any future version? | AMB-012, FR-027 | Out of MVP. |
 | DAMB-005 | What identifies a booking before confirmation? | AMB-007, AMB-008 | Unresolved; only confirmed booking reference is required. |
 | DAMB-006 | What is the exact ticket identity or ticket number? | AMB-007 | Out of MVP. |
 | DAMB-007 | How are payment statuses mapped to domain outcomes? | AMB-002 | Only success is in MVP; all others deferred. |
-| DAMB-008 | What validation rules apply to names, stations, money, and dates? | AMB-012 | Out of MVP. |
+| DAMB-008 | What validation rules apply to names, stations, money, and dates? | AMB-012 | Search accepts active station names/codes and validates calendar dates; other formatting rules remain deferred. |
 | DAMB-009 | How will paid-but-unconfirmed payments be tracked for manual refund? | AMB-013 | Out of MVP; only passenger notice is defined. |
 
 No database tables or MongoDB collections are defined in this document.

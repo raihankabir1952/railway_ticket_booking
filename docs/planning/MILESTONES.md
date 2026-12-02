@@ -89,7 +89,7 @@
 1. Passenger registration and login work; role is server-assigned and persisted; client-supplied role claims are ignored.
 2. Full `PERM-001`–`PERM-013` matrix behavior is implemented through a single server-side guard, with 401/403/404 mapping and passenger ownership scoping.
 3. Operator/Admin can create trains; Operators can update their own trains with capacity guarded against confirmedCount and route/fare changes guarded against existing bookings.
-4. Guest can search trains and view details without login; all required fields render with Bangladesh timezone and BDT; remaining seats are derived and marked advisory; no write or cache occurs.
+4. An authenticated user can search active trains between ordered stations; a Guest is redirected through login with criteria preserved; available times use Bangladesh time, route fares use BDT, and date is carried without schedule filtering or live-availability claims.
 5. Authenticated Passenger can submit a booking with quantity `1..R` and exactly one name per ticket; accepted booking is `PENDING_PAYMENT` with no reference, capacity change, hold or email.
 6. Idempotency key replay returns the original pending response with `Idempotency-Replayed: true`; reuse with a different body returns `409 IDEMPOTENCY_KEY_REUSE`.
 7. Initial Admin bootstrap runbook exists and is executable without a public bootstrap endpoint.

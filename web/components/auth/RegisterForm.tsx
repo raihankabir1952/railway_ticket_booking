@@ -5,6 +5,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { useState, type FormEvent } from "react"
 import { authClient } from "@/lib/auth-client"
+import { getReturnToFromCurrentLocation } from "@/lib/return-to"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
 
@@ -57,7 +58,7 @@ const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
 
     toast.success("Registration successful!");
     
-    router.push("/");
+    router.push(getReturnToFromCurrentLocation() ?? "/");
 
   } catch (error) {
     console.error("Registration failed:", error);
@@ -306,6 +307,12 @@ const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
               Already have an account?{" "}
               <Link
                 href="/login"
+                onClick={(event) => {
+                  const returnTo = getReturnToFromCurrentLocation()
+                  if (!returnTo) return
+                  event.preventDefault()
+                  router.push(`/login?returnTo=${encodeURIComponent(returnTo)}`)
+                }}
                 className="font-bold text-[#20A965] transition hover:text-[#142B45]"
               >
                 Sign in

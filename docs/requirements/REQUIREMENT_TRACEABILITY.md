@@ -29,10 +29,10 @@ No FR is left unmapped. Items that the approved baseline defers are explicitly r
 |---|---|---|---|---|
 | FR-001 | Guest can register a passenger account | UC-001 | AC-UC-001-01, AC-UC-001-02 | Registration succeeds with server-assigned Passenger role; no staff role from registration. |
 | FR-002 | Registered user can log in | UC-002 | AC-UC-002-01, AC-UC-002-02 | Valid login creates a session; invalid login does not. |
-| FR-003 | Guest can search without logging in | UC-003 | AC-UC-003-01 | Search succeeds with no session. |
+| FR-003 | Search requires an authenticated user; no role-specific permission | UC-003 | AC-UC-003-01, AC-UC-003-08 | Guest criteria survive login and search resumes after authentication. |
 | FR-004 | Authentication required for booking submission and passenger history | UC-002, UC-004, UC-005, UC-010, UC-014 | AC-UC-002-03, AC-UC-004-03, AC-UC-005-01, AC-UC-010-01, AC-UC-014-03 | Booking and own-history access require a Passenger session. |
-| FR-005 | Search criteria are origin, destination, departure date | UC-003 | AC-UC-003-01 | Search accepts exactly the approved criteria. |
-| FR-006 | Display required train fields and remaining seats | UC-003, UC-004 | AC-UC-003-02, AC-UC-004-01 | Name/number, route, times, fare, and remaining seats are displayed. |
+| FR-005 | Search criteria are boarding station, destination station, and journey date | UC-003 | AC-UC-003-01, AC-UC-003-05, AC-UC-003-06 | Journey date is validated and carried but does not filter dated schedules. |
+| FR-006 | Display active ordered-route matches, complete route, selected journey fields, and selected-route fare | UC-003, UC-004 | AC-UC-003-02–AC-UC-003-04, AC-UC-003-07 | Route order controls matching; station-search results do not claim live remaining seats. |
 | FR-007 | Times in Bangladesh timezone | UC-003, UC-004, UC-011 | AC-UC-003-03, AC-UC-004-02, AC-UC-011-05 | Displayed in search, detail, and staff-managed train data. |
 | FR-008 | Fares in BDT | UC-003, UC-004, UC-011 | AC-UC-003-04, AC-UC-004-02, AC-UC-011-05 | Displayed in search, detail, and staff-managed train data. |
 | FR-009 | Select one train and quantity from 1 to displayed remaining seats | UC-005 | AC-UC-005-01, AC-UC-005-02, AC-UC-005-04 | Valid range accepted; invalid range rejected; no per-person limit. |
@@ -140,12 +140,13 @@ The approved baseline explicitly leaves the following unresolved. They are recor
 | AMB-011 | Performance, uptime, accessibility, browser/device, retention, audit | Deferred NFRs; no product behavior invented. |
 | AMB-012 | Formatting rules for names, train fields, money | BDT and timezone asserted; precise formats deferred. |
 | AMB-013 | Internal tracking for manual refunds | AC-UC-008-04 asserts absence of an in-app view. |
-| DAMB-001 | Train template versus dated service | UC-004 E1; date accepted as a search criterion, semantics unresolved. |
+| DAMB-001 | Train template versus dated service | UC-003; date is carried but does not filter date-specific schedules. |
 | DAMB-005 | Booking identity before confirmation | UC-005 postcondition; no product-visible pre-confirmation reference defined. |
 | DAMB-009 | Paid-but-unconfirmed tracking | UC-008 E1; tracking outside application. |
-| DCON-001–DCON-005 | Route topology, stops, journey segments, coaches, seats | UC-004 E2 and AC-UC-015-03 assert absence. |
+| DCON-001–DCON-003 | Segment-level booking and connecting journeys | UC-004 E2; ordered stops and segment fares are search-only. |
+| DCON-004–DCON-005 | Coaches and seat identity | AC-UC-015-03 asserts absence. |
 | EX-009 | Confirmation email delivery failure screen | Deferred with AMB-003. |
-| EX-010 | No-result search presentation | Deferred with AMB-004. |
+| EX-010 | No-result search presentation | AC-UC-003-07 defines an explicit empty state. |
 | EX-011 | Duplicate submissions/repeated confirmations | Technical no-duplicate confirmation asserted; product behavior deferred. |
 | EX-012 | Staff need to identify manual refund payments | Deferred with AMB-013; AC-UC-008-04 asserts absence of in-app view. |
 

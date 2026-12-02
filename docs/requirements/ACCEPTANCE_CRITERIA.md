@@ -39,10 +39,14 @@
 
 | AC ID | Given | When | Then | Linked requirements |
 |---|---|---|---|---|
-| AC-UC-003-01 | An actor is a Guest with no session. | The actor submits origin, destination, and departure date. | Matching trains are displayed and no login is required. | FR-003, FR-005, PERM-001 |
-| AC-UC-003-02 | At least one train matches the submitted criteria. | Search results are displayed. | Every result includes train name/number, origin, destination, departure time, arrival time, fare, and remaining seats. | FR-006 |
-| AC-UC-003-03 | A search result is displayed. | Train times are rendered. | Departure and arrival times are aligned with Bangladesh timezone. | FR-007, NFR-003 |
-| AC-UC-003-04 | A search result is displayed. | Fare is rendered. | The fare is expressed in BDT. | FR-008, NFR-004 |
+| AC-UC-003-01 | A Guest submits a valid station pair and journey date. | Search is started. | The Guest is sent to login with the selected search preserved; after login, the search page opens. | FR-003, FR-005, PERM-001 |
+| AC-UC-003-02 | An authenticated user submits two active, distinct stations. | `GET /api/v1/trains/search` is called. | Only active trains with the boarding station before the destination are returned; intermediate-station journeys work and reverse journeys do not. | FR-003, FR-005, FR-006 |
+| AC-UC-003-03 | A matching train is displayed. | Search results are rendered. | Each result includes train name/number, the complete route, selected boarding/destination stations, available times, duration when calculable, and the selected-route fare. | FR-006 |
+| AC-UC-003-04 | A search result includes a known time or fare. | The value is rendered. | Times use Bangladesh time and fares are displayed in BDT; missing times are shown as unavailable rather than fabricated. | FR-007, FR-008, NFR-003, NFR-004 |
+| AC-UC-003-05 | A user enters an invalid date, past date, missing station, or the same station twice. | The search is submitted. | The form or results page reports a useful validation error and does not issue a successful search. | FR-005 |
+| AC-UC-003-06 | The journey date is valid. | Search is submitted. | The date is carried in the URL and displayed, but does not filter services because dated schedules are not modeled. | FR-005, DAMB-001 |
+| AC-UC-003-07 | No active train matches the ordered station pair. | Results load successfully. | A no-results state is displayed; no train data is fabricated. | FR-006 |
+| AC-UC-003-08 | The search API returns an error or the user is logged out. | Results load. | The page shows the API error, and a logged-out user can sign in and return to the same search. | FR-003 |
 
 ---
 
@@ -53,7 +57,7 @@
 | AC-UC-004-01 | A train result has been selected. | Train details are displayed. | The details show train name/number, origin, destination, departure time, arrival time, fare, and remaining seats, and remaining seats are marked advisory before payment. | FR-006, NFR-008 |
 | AC-UC-004-02 | Train details are displayed. | Times and fare are rendered. | Times use Bangladesh timezone and fare uses BDT. | FR-007, FR-008, NFR-003, NFR-004 |
 | AC-UC-004-03 | A Guest is reviewing train details. | The Guest chooses to continue to booking. | Authentication is required before booking can continue and no booking is created for the Guest. | FR-004, PERM-002, PERM-004 |
-| AC-UC-004-04 | An authenticated Passenger continues from train details. | The Passenger selects the train for booking. | Exactly one selected train is carried into booking; no coach, seat, seat class, intermediate stop, journey segment, or connecting journey is selected. | FR-027, DCON-001–DCON-005 |
+| AC-UC-004-04 | An authenticated Passenger continues from train details. | The Passenger selects the train for booking. | Exactly one train is carried into booking; route stops may be shown for search, but no stop/segment booking, coach, seat, seat class, or connecting journey is created. | FR-027, DCON-004–DCON-005 |
 | AC-UC-004-05 | A train result has been selected. | The details screen is shown. | No seat-number field, seat-class field, coach field, or seat map is displayed. | FR-027, CON-004 |
 
 ---
@@ -144,7 +148,7 @@
 | AC-UC-011-10 | The requester is unauthenticated, a Passenger, or an Admin. | `GET /api/v1/trains/my-trains` is called. | The request receives `401` if unauthenticated or `403` if authenticated. | FR-025, FR-033 |
 | AC-UC-011-11 | An Operator submits a duplicate train number, invalid field, or invalid capacity. | A train update is attempted. | The request is rejected without changing the train. | FR-021, FR-022 |
 | AC-UC-011-12 | An Operator changes route or fare for a train referenced by a booking. | A train update is attempted. | The change is rejected and booking records remain unchanged. | FR-021, BINV-013 |
-| AC-UC-011-13 | An authenticated Operator opens details for a train they own. | `GET /api/v1/trains/my-trains/{id}` is called. | The response includes available train fields, confirmed count, and derived remaining seats. Unavailable status and intermediate-station fields are not fabricated. | FR-034 |
+| AC-UC-011-13 | An authenticated Operator opens details for a train they own. | `GET /api/v1/trains/my-trains/{id}` is called. | The response includes available train fields, confirmed count, and derived remaining seats; missing route information is not fabricated. | FR-034 |
 | AC-UC-011-14 | A requester supplies an invalid id, targets an unowned/nonexistent train, or lacks the Operator role. | `GET /api/v1/trains/my-trains/{id}` is called. | Invalid ids return `400`; unowned or missing trains return `404`; logged-out users return `401`; other roles return `403`. | FR-025, FR-034 |
 | AC-UC-011-15 | An Operator deletes an owned train with no booking history or separate schedule dependency. | `DELETE /api/v1/trains/{id}` is called. | The train is deleted and the API returns `200`; no booking or payment records are changed. | FR-035 |
 | AC-UC-011-16 | Any booking record or dependent active schedule references the train. | An Operator attempts deletion. | Deletion returns `409`, preserves all records, and explains that deletion is blocked; deactivation is not currently supported. | FR-035, BINV-013 |
@@ -190,7 +194,7 @@
 |---|---|---|---|---|
 | AC-UC-015-01 | A Passenger has a confirmed booking. | The Passenger attempts cancellation. | No cancellation occurs and the booking remains confirmed. | FR-026, NFR-005, BINV-013 |
 | AC-UC-015-02 | Any actor attempts a refund workflow or waitlist action. | The attempt is evaluated. | No refund workflow or waitlist capability is provided and no state is created. | FR-026, PERM-011, PERM-012, BINV-019 |
-| AC-UC-015-03 | A Passenger is completing booking details. | The Passenger attempts to select seat class, seat number, coach, segment, or connecting journey. | No such field or capability is available and no seat identity or journey segment is assigned. | FR-027, CON-004, BINV-020, DCON-001–DCON-005 |
+| AC-UC-015-03 | A Passenger is completing booking details. | The Passenger attempts to select seat class, seat number, coach, segment, or connecting journey. | No such booking capability is available and no seat identity or journey segment is assigned. | FR-027, CON-004, BINV-020, DCON-004–DCON-005 |
 | AC-UC-015-04 | An authenticated Operator or Admin attempts to manually create or amend a booking. | The attempt is evaluated. | The attempt is denied and no booking is created or changed. | FR-028, PERM-010, BINV-018 |
 | AC-UC-015-05 | A valid Passenger booking request is submitted before payment. | Booking acceptance occurs. | No seat hold is created or extended. | FR-029, CON-002, BINV-007 |
 | AC-UC-015-06 | A paid-but-unconfirmed outcome exists. | Processing completes. | No automatic refund is initiated by any actor or product flow. | FR-031, PERM-013, NFR-010, BINV-011 |
@@ -217,7 +221,8 @@ The following behaviors are explicitly deferred. No Given/When/Then criterion is
 | AMB-013 | Internal tracking and admin exception view for manual refunds | Refund notice is defined; tracking is outside the application. |
 | DAMB-001 | Whether a train is a reusable template or a dated service | Search accepts a date; occurrence identity and matching semantics are unresolved. |
 | DAMB-005 | Identity of a booking before confirmation | Pending booking is a workflow state; no product-visible identifier is defined. |
-| DCON-001–DCON-005 | Route topology, stops, journey segments, coaches, seats | Explicitly outside MVP. |
+| DCON-001–DCON-003 | Booking by route segment or connecting journey | No segment or connecting-journey booking is implemented; route stops are supported for train search. |
+| DCON-004–DCON-005 | Coaches, seats, seat classes, and seat numbers | Explicitly outside MVP. |
 | EX-009 | Email delivery failure user experience | Deferred with AMB-003. |
 | EX-010 | Search no-result presentation | Deferred with AMB-004. |
 | EX-011 | Duplicate submission product behavior | Only no-duplicate-confirmation invariant is testable. |

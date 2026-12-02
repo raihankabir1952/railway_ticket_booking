@@ -106,9 +106,23 @@ Email verification is not an MVP flow; this collection may remain empty. Its str
 
 ## 3. Application collections
 
-### 3.1 `trains`
+### 3.1 `stations`
 
-Represents a bookable train with schedule/route fields, fixed fare, capacity configured at creation, and the authoritative confirmed-ticket counter.
+Reference data used by the existing Station API and by train route entries. Station identifiers are MongoDB ObjectIds.
+
+| Field | BSON type | Required | Mutable? | Notes |
+|---|---|---:|---|---|
+| `_id` | ObjectId | Yes | No | Station identifier referenced by `trains.route[].stationId`. |
+| `name` | string | Yes | Yes | Display name and searchable station value. |
+| `code` | string | Yes | Yes | Searchable station code. |
+| `division` | string | Yes | Yes | Station division. |
+| `isActive` | boolean | Yes | Yes | Only active stations may be selected for train search. |
+| `createdAt` | string | Yes | No | Creation timestamp. |
+| `updatedAt` | string | Yes | Yes | Last station edit timestamp. |
+
+### 3.2 `trains`
+
+Represents a bookable train with schedule fields, an optional ordered station route, capacity configured at creation, and the authoritative confirmed-ticket counter. The separate `fare` remains the legacy full-route fare; mapped routes use per-segment fares for station-to-station search.
 
 | Field | BSON type | Required | Mutable? | Notes |
 |---|---|---:|---|---|
@@ -121,13 +135,17 @@ Represents a bookable train with schedule/route fields, fixed fare, capacity con
 | `departureTime` | string | Yes | Yes | Local time string such as `"08:30"` in Asia/Dhaka. No date is bound (DAMB-001). |
 | `arrivalTime` | string | Yes | Yes | Local time string such as `"17:45"` in Asia/Dhaka. |
 | `timezone` | string | Yes | No | Constant `"Asia/Dhaka"`. Makes the timezone context explicit in the record. |
-| `fare` | Money | Yes | Yes | `{ amountMinor: long, currency: "BDT" }`. Fixed per train in MVP. |
+| `fare` | Money | Yes | Yes | `{ amountMinor: long, currency: "BDT" }`. Legacy full-route fare; mapped route searches use the segment fares below. |
+| `status` | string | Yes | Yes | `ACTIVE` or `INACTIVE`. Existing documents missing status are backfilled to `ACTIVE`; only `ACTIVE` trains are searchable. |
+| `route` | array of TrainRouteStop | No | Yes (manual data maintenance) | Optional ordered station sequence. Existing Add/Edit APIs do not accept this field. |
 | `capacity` | int | Yes | Yes | Positive integer; an Operator may update it only when the new value is at least `confirmedCount` (BINV-001, EX-006). |
 | `confirmedCount` | int | Yes | Yes | Authoritative count of tickets in confirmed bookings. Range `0..capacity`. |
 | `createdAt` | Date | Yes | No | Creation timestamp. |
 | `updatedAt` | Date | Yes | Yes | Last staff edit timestamp. |
 
-**Fields deliberately absent:** service date, intermediate stops, segments, coaches, seats, seat classes, seat numbers, hold count, remaining-seats counter. Adding any of these would resolve a deferred product question.
+Each `route` entry has `stationId` (ObjectId reference to `stations._id`), optional nullable `arrivalTime` and `departureTime` strings in Asia/Dhaka, and integer `fareFromPreviousMinor` in BDT minor units. Entries are stored in travel order; the first stop's fare is `0`, and each following value is the fare from the previous stop. A search fare is the sum of those values between the selected stops. Route mapping is maintained manually until train-management APIs support it.
+
+**Fields deliberately absent:** service date, coaches, seats, seat classes, seat numbers, hold count, remaining-seats counter. Date-wise schedule matching remains deferred under DAMB-001.
 
 Illustrative document:
 
@@ -141,7 +159,22 @@ Illustrative document:
   "departureTime": "08:30",
   "arrivalTime": "17:45",
   "timezone": "Asia/Dhaka",
+  "status": "ACTIVE",
   "fare": { "amountMinor": 85000, "currency": "BDT" },
+  "route": [
+    {
+      "stationId": { "$oid": "691f1c2a4f8e5b0012345679" },
+      "arrivalTime": null,
+      "departureTime": "08:30",
+      "fareFromPreviousMinor": 0
+    },
+    {
+      "stationId": { "$oid": "691f1c2a4f8e5b0012345680" },
+      "arrivalTime": "17:45",
+      "departureTime": null,
+      "fareFromPreviousMinor": 85000
+    }
+  ],
   "capacity": 100,
   "confirmedCount": 37,
   "createdAt": { "$date": "2026-11-28T09:00:00Z" },
@@ -149,9 +182,9 @@ Illustrative document:
 }
 ```
 
-**Recommended validator intent (illustrative, not code):** require the listed fields and types; require `capacity` to be a positive integer; require `0 <= confirmedCount <= capacity`; require `currency` to be `"BDT"`; reject unknown status fields. Do not apply validators to Better Auth collections.
+**Recommended validator intent (illustrative, not code):** require the listed core fields and types; require `capacity` to be a positive integer; require `0 <= confirmedCount <= capacity`; require `currency` to be `"BDT"`; constrain `status` to `ACTIVE` or `INACTIVE`; require valid ordered route entries when `route` is present. Do not apply validators to Better Auth collections.
 
-### 3.2 `bookings`
+### 3.3 `bookings`
 
 Represents the booking lifecycle from submission to confirmation or paid-but-unconfirmed outcome.
 
@@ -227,7 +260,7 @@ Illustrative paid-but-unconfirmed document:
 
 **Recommended validator intent (illustrative):** require `status` to be one of the three listed values; require `quantity` between 1 and 100; require `tickets.length == quantity`; require `bookingReference` only when `status == "CONFIRMED"`; require `currency == "BDT"` when `totalPaid` exists. The `tickets.length` equality is best enforced in the application because MongoDB validators cannot reference sibling array length reliably.
 
-### 3.3 `payments`
+### 3.4 `payments`
 
 Technical idempotency and provider-success record. A document exists here only after provider-reported success is accepted; submission alone does not create one. This collection is **not** a resolution of the unresolved domain `Payment` identity question (AMB-002); it stores the provider transaction fact needed to make confirmation exactly-once.
 
@@ -287,7 +320,6 @@ Illustrative document:
 | Tempting field | Why it is absent | Required resolution |
 |---|---|---|
 | `trains.serviceDate` | Would decide template vs dated service. | DAMB-001 / AMB-004 |
-| `trains.stops` or `journeySegments` | Would introduce route topology. | DCON-001–DCON-003 |
 | `trains.coaches`, `train.seats` | Would introduce seat identity. | DCON-004, DCON-005 |
 | `bookings.seatHoldExpiresAt` | Would reintroduce holds. | Approved no-hold decision |
 | `bookings.refundStatus`, `payments.refundId` | Would introduce refund workflow/tracking. | AMB-013, approved manual-refund decision |
@@ -300,6 +332,8 @@ Illustrative document:
 ## 6. Schema evolution notes
 
 - Adding an optional field is safe; adding a required field to existing documents requires a backfill plan that is not defined here.
+- Train search status was backfilled to `ACTIVE` for existing documents that lacked the field. Route arrays remain optional and are not inferred from legacy endpoint fields.
+- The `migrate:train-search-status` script creates the status/route and status/origin/destination indexes; it does not populate station documents or route arrays.
 - Changing the meaning of `bookingReference` (format, case, or collation) requires an index rebuild; see `INDEX_STRATEGY.md`.
 - If DAMB-001 is resolved toward dated services, do not add a date to the existing `trains` documents as a shortcut. Introduce a dated-service representation and migrate capacity counts deliberately.
 - Collection validators, if adopted, should be introduced after data is clean; the adapter's own collections must remain untouched.

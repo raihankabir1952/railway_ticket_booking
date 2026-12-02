@@ -31,7 +31,7 @@ The items below are unresolved in the approved product/domain/architecture basel
 | ID | Source | Unresolved question | Database impact | Conservative MVP stance in this design | Revisit when resolved |
 |---|---|---|---|---|---|
 | AMB-004 / DAMB-001 | SRS, Domain Model | Is a `Train` a reusable schedule template or a specific dated service? | Decides whether capacity/confirmed count belongs to a train document or to a `(train, serviceDate)` occurrence, and whether search filters a date-bound field. | One `trains` document owns one capacity configured at creation and one confirmed count. No date field is stored on the train. The departure date is accepted as search input but its matching semantics remain deferred. | Add a service-date representation (likely a dated occurrence document or `serviceDate` field), a unique key for the occurrence, and per-occurrence capacity indexes. |
-| AMB-012 / DAMB-008 | SRS, Domain Model | Station reference format and validation rules. | Decides whether origin/destination is a string code or a reference to a station collection. | `origin` and `destination` are plain strings. No station collection exists in MVP. | Introduce a `stations` collection or change field types if a structured reference is required. |
+| AMB-012 / DAMB-008 | SRS, Domain Model | Station reference format and validation rules. | Decides how station names/codes are resolved and how train route stops refer to stations. | Existing `stations` documents are referenced by ObjectId in optional, ordered `trains.route` entries. Legacy `origin` and `destination` remain strings. Route arrays are maintained manually; existing Add/Edit APIs do not accept them. | Define route management endpoints/UI and validation before automating route maintenance. |
 | AMB-012 | SRS | Exact total-paid calculation, rounding, and formatting. | Decides how amounts are computed and displayed, not the storage primitive. | Amounts are stored as integer BDT minor units (paisa) to avoid floating-point drift. The server computes the value; the database stores what the server decided. | Adjust computation/formatting rules; storage representation may remain integer minor units. |
 | AMB-007 / DAMB-005 | SRS, Domain Model | Booking reference format, and what identifies a booking before confirmation. | Decides when a reference can exist, its uniqueness semantics (case, whitespace, collation), and which key a callback correlates to. | Pre-confirmation identity is the internal booking `_id`. `bookingReference` exists only on confirmed bookings and is unique via a partial index. Format is not defined here. | Define format, collation, and generation point; update the unique index definition (collation cannot be changed in place). |
 | AMB-002 / DAMB-007 | SRS, Domain Model | SSLCommerz status-to-outcome mapping. | Decides the allowed values of the payment status field and whether failure/cancel/pending records are stored. | Only provider-reported success is recorded, with status `SUCCEEDED`. No other status value is defined in MVP. | Extend the status enum and add handling/indexes for additional outcomes. |
@@ -41,7 +41,8 @@ The items below are unresolved in the approved product/domain/architecture basel
 | AMB-009 | SRS, Architecture | Initial Admin provisioning. | Decides whether a bootstrap mechanism or collection is needed. | No bootstrap collection. The first Admin must be provisioned by a controlled operational action before launch. | Define an audited bootstrap procedure if product approves one. |
 | AMB-011 | SRS | Retention, audit, performance, uptime, and other NFR targets. | Decides TTL indexes, audit collections, and archival rules. | No TTL indexes and no audit collection in MVP. Timestamps are retained on documents; operational events go to logs. | Define a retention schedule, then add TTL indexes and/or an append-only audit collection. |
 | AMB-013 / DAMB-009 | SRS, Domain Model | Internal tracking of paid-but-unconfirmed cases for manual refund. | Decides whether a refund record or admin exception view exists. | A booking may reach `PAID_UNCONFIRMED` with a provider transaction reference, but there is **no refunds collection, refund state machine, or admin refund view**. The refund itself is manual and outside the application. | Add a refund/exception collection and workflow if approved. |
-| DCON-001–DCON-005 | Domain Model | Route topology, intermediate stops, journey segments, coaches, and seat identity. | Decides whether additional collections and per-seat inventory are needed. | No collections exist for these concepts. Capacity is count-based only. | Add topology and seat inventories as separate future work; do not overload the MVP counters. |
+| DCON-001–DCON-003 | Domain Model | Search route topology, intermediate stops, and segment fares/times. | Decides whether stops and segment data are needed for station-based train search. | Resolved for search: an optional ordered route is embedded in `trains`; each stop references `stations` and records times and fare from the prior stop. Booking remains train-level; no separate segment collection or segment booking exists. | Add route-management APIs/UI if route maintenance is to move out of manual data entry. |
+| DCON-004–DCON-005 | Domain Model | Coaches and seat identity. | Decides whether per-seat inventory is needed. | No collections exist for these concepts. Capacity is count-based only. | Add seat inventories only after an approved product decision; do not overload the MVP counter. |
 
 ### 2.2 Database choices this document does make
 
@@ -94,7 +95,7 @@ These are technical choices, not resolutions of the product questions above:
 | `bookings` | Application | Booking lifecycle, names, quantity, status, reference, paid amount | Created by passenger flow; immutable once confirmed |
 | `payments` | Application | Technical idempotency and provider-success record | 1 per provider transaction |
 
-**Collections intentionally absent in MVP:** `stations`, `tickets`, `seat_holds`, `seats`, `coaches`, `segments`, `refunds`, `email_outbox`, `audit_events`, `cache_entries`. Their absence is deliberate, not an oversight.
+**Collections intentionally absent in MVP:** `tickets`, `seat_holds`, `seats`, `coaches`, `segments`, `refunds`, `email_outbox`, `audit_events`, `cache_entries`. Their absence is deliberate, not an oversight.
 
 ### 4.1 Collection relationship diagram
 
@@ -185,20 +186,19 @@ This model is count-based. It does not model coaches, classes, seat numbers, or 
 
 ---
 
-## 7. Journey segments, stops, and future topology
+## 7. Journey stops, dated schedules, coaches, and seats
 
-The MVP has no stops, segments, coaches, or seat identity. The design therefore contains no collections or fields for them.
+Station-based search uses an optional ordered route embedded in each train. A route entry references an existing station and carries its arrival/departure times plus the fare from the preceding stop. No separate segment collection or segment-level booking exists. Existing train management APIs do not maintain route arrays, so they require manual data maintenance.
 
-If a future version adopts them, the extension points are:
+Remaining future extension points are:
 
 | Future concept | Likely extension | Constraint |
 |---|---|---|
 | Dated service / service date | A dated occurrence identity, with capacity tracked per occurrence | Requires resolving DAMB-001 first; do not add a date to the current train document as a shortcut. |
-| Ordered stops | A separate ordered collection or embedded ordered array under a future route aggregate | Requires resolving DCON-002; not a field on `trains`. |
-| Journey segments | Referenced segments keyed by stop pair | Requires stops to exist first. |
+| Route management | Add/Edit APIs or UI for the embedded ordered train route | Requires an approved scope change; current management APIs are unchanged. |
 | Coaches and seats | Separate seat inventory keyed by coach/seat identity | Must not replace the MVP count-based counter without a migration decision. |
 
-No schema for these concepts is defined here because defining one would invent product behavior.
+No new schema is proposed here for dated service, coaches, or seats; the approved search-route schema is documented in `COLLECTION_SCHEMAS.md`.
 
 ---
 
@@ -260,7 +260,7 @@ Every out-of-scope concept is tracked here so it is not accidentally implemented
 | In-app refund tracking / admin exception view | No collection or view data. |
 | Cancellation, refund workflow, waitlist | No status values, no collections. |
 | Seat class, seat number, coach, seat identity | No fields or collections. |
-| Intermediate stops, journey segments, full route topology | No fields or collections. |
+| Route editing through the existing Add/Edit APIs | Route arrays remain manually maintained and optional. |
 | SSLCommerz failure/cancel/pending/unknown statuses | No status values defined. |
 | Confirmation email retry/outbox | No collection or attempt fields. |
 | Search-validation edge cases | No schema impact until resolved. |

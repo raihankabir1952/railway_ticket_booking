@@ -35,7 +35,8 @@ The **passenger** is the primary user. Operator and admin are internal/support u
 
 **Needs:**
 
-- Search available trains by route and date without logging in
+- Search active trains between selected stations after logging in
+- Review the full ordered route, journey times where available, and fare for the selected station pair
 - Log in to complete a booking
 - Understand departure, arrival, duration, fare, and remaining seats
 - Buy more than one ticket in a single booking
@@ -83,8 +84,8 @@ The **passenger** is the primary user. Operator and admin are internal/support u
 |---|---|
 | Account registration and login | Passengers create accounts and sign in. Staff accounts are provisioned by an admin. |
 | Role-based access | Passenger, operator, and admin experiences are separated. |
-| Train search | Anyone can search trains by origin, destination, and departure date. Login is required to book. |
-| Train details | Search results show schedule, fixed fare, and remaining seats. |
+| Train search | Authenticated users can search active trains between stations on an ordered route. Journey date is collected but does not filter dated schedules. |
+| Train details | Search results show the complete route, selected-station times where available, and the fare for that station pair. Live seat availability is not part of this search result. |
 | Ticket booking | Passenger selects a train, number of tickets, and provides one name per ticket. |
 | Availability confirmation | Ticket availability is checked when payment succeeds, not held before payment. |
 | Payment | Passenger pays through SSLCommerz before the booking becomes confirmed. |
@@ -106,8 +107,9 @@ The **passenger** is the primary user. Operator and admin are internal/support u
 - Quantity is limited by remaining seats at the time of booking
 - One passenger name is required per ticket
 - Passengers may buy tickets for other people
-- Search is public; booking requires login
-- Fare is fixed per train
+- Train search requires a session; Guests are redirected to login with their selected search preserved
+- Route fares are stored per consecutive stop pair and summed for the selected station pair; legacy trains may use their full-route fare only for exact endpoint searches
+- Journey date is validated and carried through search but does not assert a dated departure or schedule availability
 - All displayed train times use **Bangladesh timezone**
 - Prices are displayed and charged in **BDT**
 - Payment is handled through **SSLCommerz**
@@ -134,7 +136,7 @@ The **passenger** is the primary user. Operator and admin are internal/support u
 |---|---|
 | Accounts | Passenger self-registration/login; operator/admin accounts |
 | Roles | Passenger, operator, admin |
-| Search | Public search by origin, destination, and date |
+| Search | Authenticated search by ordered boarding/destination stations; date is collected but not used to filter schedules |
 | Booking | Logged-in passenger books one or more tickets up to remaining capacity |
 | Passenger details | One name per ticket, including tickets for other people |
 | Availability check | Availability is checked at payment success |
@@ -220,7 +222,7 @@ Passenger booking history includes:
 - Train data will be managed manually by staff.
 - A train is defined by train name/number, origin, destination, departure time, arrival time, and fare.
 - Each train has one fixed fare and a positive integer capacity set at creation.
-- Search is public, but booking requires an account.
+- Train search requires an authenticated session; the journey date does not assert a dated departure.
 - A booking may include multiple named passengers.
 - A booking is confirmed only after successful payment **and** available capacity.
 - Standard payment methods enabled on the SSLCommerz account are accepted.
@@ -235,7 +237,7 @@ Passenger booking history includes:
 - MVP excludes holds, automatic refunds, cancellation, refund workflows, waitlist, and seat selection.
 - Only three roles are planned.
 - Capacity is a positive integer; it cannot be lowered below confirmed tickets.
-- Fare is fixed per train.
+- Search fare is calculated from stored segments between the selected stations; legacy full-route fares are used only for exact-endpoint searches.
 - Staff operations should remain lightweight.
 - The passenger-facing refund message is fixed and must be shown exactly as approved.
 
