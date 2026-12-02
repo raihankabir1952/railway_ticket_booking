@@ -1,0 +1,58 @@
+import type { User, UserRole } from "@/types/user"
+
+const apiBaseUrl = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
+).replace(/\/+$/, "")
+const usersEndpoint = `${apiBaseUrl}/api/v1/users`
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null
+}
+
+function isUserRole(value: unknown): value is UserRole {
+  return value === "PASSENGER" || value === "OPERATOR" || value === "ADMIN"
+}
+
+function isUser(value: unknown): value is User {
+  return (
+    isRecord(value) &&
+    typeof value._id === "string" &&
+    typeof value.name === "string" &&
+    typeof value.email === "string" &&
+    typeof value.emailVerified === "boolean" &&
+    typeof value.phoneNumber === "string" &&
+    isUserRole(value.role) &&
+    typeof value.createdAt === "string" &&
+    typeof value.updatedAt === "string"
+  )
+}
+
+function isUsersResponse(value: unknown): value is { data: User[] } {
+  return isRecord(value) && Array.isArray(value.data) && value.data.every(isUser)
+}
+
+export async function getUsers(signal?: AbortSignal): Promise<User[]> {
+  const response = await fetch(usersEndpoint, {
+    cache: "no-store",
+    credentials: "include",
+    signal,
+  })
+
+  if (!response.ok) {
+    throw new Error(`The users service returned HTTP ${response.status}.`)
+  }
+
+  let payload: unknown
+
+  try {
+    payload = await response.json()
+  } catch {
+    throw new Error("The users service returned invalid JSON.")
+  }
+
+  if (!isUsersResponse(payload)) {
+    throw new Error("The users service returned data in an unexpected format.")
+  }
+
+  return payload.data
+}

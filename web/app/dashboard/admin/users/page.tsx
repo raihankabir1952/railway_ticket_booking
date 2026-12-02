@@ -1,0 +1,130 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { CircleAlert, LoaderCircle, UsersRound } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import UsersTable from "@/components/admin/users/UsersTable"
+import { getUsers } from "@/lib/api/users"
+import type { User } from "@/types/user"
+
+type UsersPageState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "success"; users: User[] }
+
+export default function AdminUsersPage() {
+  const [pageState, setPageState] = useState<UsersPageState>({
+    status: "loading",
+  })
+  const [retryCount, setRetryCount] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    getUsers(controller.signal)
+      .then((users) => {
+        setPageState({ status: "success", users })
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+
+        const message =
+          error instanceof TypeError
+            ? "Could not connect to the users service. Check that the API is available and try again."
+            : error instanceof Error
+              ? error.message
+              : "An unexpected error occurred while loading users."
+
+        setPageState({ status: "error", message })
+      })
+
+    return () => controller.abort()
+  }, [retryCount])
+
+  return (
+    <main className="min-h-[calc(100vh-85px)] bg-[#f4f7f8]">
+      <div className="mx-auto w-full max-w-7xl px-4 py-9 sm:px-6 sm:py-12 lg:px-8">
+        <header className="mb-8 flex items-center gap-4">
+          <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#142B45] text-[#35C77A]">
+            <UsersRound aria-hidden="true" size={23} strokeWidth={1.8} />
+          </div>
+          <div>
+            <p className="text-sm font-medium text-[#142B45]/65">
+              Administration
+            </p>
+            <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-[#142B45] sm:text-3xl">
+              Manage users
+            </h1>
+          </div>
+        </header>
+
+        <section
+          aria-labelledby="users-list-heading"
+          className="overflow-hidden rounded-2xl border border-[#142B45]/10 bg-white shadow-sm"
+        >
+          <div className="flex min-h-16 items-center justify-between gap-4 border-b border-[#142B45]/10 px-5 py-4 sm:px-6">
+            <h2
+              id="users-list-heading"
+              className="font-semibold text-[#142B45]"
+            >
+              User directory
+            </h2>
+            {pageState.status === "success" && (
+              <span className="rounded-full bg-[#eef7f2] px-3 py-1 text-sm font-medium text-[#236342]">
+                {pageState.users.length}{" "}
+                {pageState.users.length === 1 ? "user" : "users"}
+              </span>
+            )}
+          </div>
+
+          {pageState.status === "loading" && (
+            <div
+              role="status"
+              className="flex min-h-52 items-center justify-center gap-3 px-5 text-sm text-[#142B45]/65"
+            >
+              <LoaderCircle
+                aria-hidden="true"
+                className="size-5 animate-spin motion-reduce:animate-none"
+              />
+              <span>Loading users…</span>
+            </div>
+          )}
+
+          {pageState.status === "error" && (
+            <div
+              role="alert"
+              className="flex min-h-64 flex-col items-center justify-center px-5 py-10 text-center"
+            >
+              <CircleAlert
+                aria-hidden="true"
+                className="size-9 text-[#a33c36]"
+                strokeWidth={1.7}
+              />
+              <h3 className="mt-4 font-semibold text-[#142B45]">
+                Users could not be loaded
+              </h3>
+              <p className="mt-1 max-w-md text-sm leading-6 text-slate-600">
+                {pageState.message}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-5 border-[#142B45]/20 text-[#142B45]"
+                onClick={() => {
+                  setPageState({ status: "loading" })
+                  setRetryCount((count) => count + 1)
+                }}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
+
+          {pageState.status === "success" && (
+            <UsersTable users={pageState.users} />
+          )}
+        </section>
+      </div>
+    </main>
+  )
+}

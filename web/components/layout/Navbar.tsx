@@ -3,7 +3,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { ArrowUpRight, Menu, TrainFront, X } from "lucide-react"
 import { authClient } from "@/lib/auth-client"
 import { toast } from "sonner"
@@ -19,6 +19,7 @@ export default function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
 
   const router = useRouter()
+  const pathname = usePathname()
 
   // Get logged-in user session
   const { data: session, isPending } = authClient.useSession()
@@ -40,6 +41,8 @@ export default function Navbar() {
     closeMenu()
     router.push("/")
   }
+
+  if (pathname.startsWith("/dashboard/admin")) return null
 
   return (
     <header className="sticky top-0 z-50 border-b border-[#142B45]/10 bg-white/95 shadow-[0_8px_24px_rgba(20,43,69,0.06)] backdrop-blur">
@@ -85,6 +88,14 @@ export default function Navbar() {
           {!isPending && (
             session ? (
               <>
+                {session.user.role === "ADMIN" && (
+                  <Link
+                    href="/dashboard/admin"
+                    className="rounded-full px-4 py-2.5 text-sm font-semibold text-[#142B45] transition-colors hover:bg-slate-100"
+                  >
+                    Dashboard
+                  </Link>
+                )}
                 <span className="text-sm font-semibold text-[#142B45]">
                   Hi, {session.user.name}
                 </span>
@@ -170,18 +181,29 @@ export default function Navbar() {
           <div className="mt-2 border-t border-slate-200/80 pt-3">
             {!isPending && (
               session ? (
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-[#142B45]">
-                    Hi, {session.user.name}
-                  </span>
+                <div className="space-y-2">
+                  {session.user.role === "ADMIN" && (
+                    <Link
+                      href="/dashboard/admin"
+                      onClick={closeMenu}
+                      className="block rounded-xl px-4 py-3 text-sm font-semibold text-[#142B45] hover:bg-white"
+                    >
+                      Dashboard
+                    </Link>
+                  )}
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold text-[#142B45]">
+                      Hi, {session.user.name}
+                    </span>
 
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="rounded-xl bg-[#142B45] px-5 py-3 text-sm font-semibold text-white"
-                  >
-                    Logout
-                  </button>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="rounded-xl bg-[#142B45] px-5 py-3 text-sm font-semibold text-white"
+                    >
+                      Logout
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
