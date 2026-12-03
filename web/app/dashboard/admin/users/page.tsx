@@ -3,6 +3,13 @@
 import { useEffect, useState } from "react"
 import { CircleAlert, LoaderCircle, UsersRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import UsersTable from "@/components/admin/users/UsersTable"
 import { authClient } from "@/lib/auth-client"
 import { getUsers } from "@/lib/api/users"
@@ -18,12 +25,16 @@ export default function AdminUsersPage() {
   const [pageState, setPageState] = useState<UsersPageState>({
     status: "loading",
   })
+  const [selectedRole, setSelectedRole] = useState<UserRole | "ALL">("ALL")
   const [retryCount, setRetryCount] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
 
-    getUsers(controller.signal)
+    getUsers(
+      controller.signal,
+      selectedRole === "ALL" ? undefined : selectedRole,
+    )
       .then((users) => {
         setPageState({ status: "success", users })
       })
@@ -41,7 +52,7 @@ export default function AdminUsersPage() {
       })
 
     return () => controller.abort()
-  }, [retryCount])
+  }, [retryCount, selectedRole])
 
   function handleRoleUpdated(userId: string, role: UserRole) {
     setPageState((currentState) => {
@@ -49,15 +60,18 @@ export default function AdminUsersPage() {
 
       return {
         ...currentState,
-        users: currentState.users.map((user) =>
-          user._id === userId ? { ...user, role } : user,
-        ),
+        users: currentState.users.flatMap((user) => {
+          if (user._id !== userId) return [user]
+          if (selectedRole !== "ALL" && role !== selectedRole) return []
+
+          return [{ ...user, role }]
+        }),
       }
     })
   }
 
   return (
-    <main className="min-h-[calc(100vh-85px)] bg-[#F4F7FA]">
+    <main className="min-h-[calc(100vh-85px)]">
       <div className="mx-auto w-full max-w-7xl px-4 py-9 sm:px-6 sm:py-12 lg:px-8">
         <header className="mb-8 flex items-center gap-4">
           <div className="grid size-12 shrink-0 place-items-center rounded-xl border border-[#35C77A]/20 bg-[#35C77A]/10 text-[#142B45]">
@@ -77,19 +91,51 @@ export default function AdminUsersPage() {
           aria-labelledby="users-list-heading"
           className="overflow-hidden rounded-xl border border-[#142B45]/10 bg-white shadow-[0_1px_3px_rgba(20,43,69,0.06)]"
         >
-          <div className="flex min-h-16 items-center justify-between gap-4 border-b border-[#142B45]/10 px-5 py-4 sm:px-6">
+          <div className="flex flex-col gap-3 border-b border-[#142B45]/10 bg-[#F4F7FA] px-5 py-4 sm:min-h-16 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <h2
               id="users-list-heading"
               className="font-semibold text-[#142B45]"
             >
               User directory
             </h2>
-            {pageState.status === "success" && (
-              <span className="rounded-full bg-[#35C77A]/15 px-3 py-1 text-sm font-medium text-[#142B45]">
-                {pageState.users.length}{" "}
-                {pageState.users.length === 1 ? "user" : "users"}
-              </span>
-            )}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex flex-col gap-1.5 text-sm font-medium text-[#64748B] sm:flex-row sm:items-center sm:gap-2">
+                <span>Filter by role</span>
+                <Select
+                  value={selectedRole}
+                  onValueChange={(value) => {
+                    if (
+                      value === "ALL" ||
+                      value === "ADMIN" ||
+                      value === "OPERATOR" ||
+                      value === "PASSENGER"
+                    ) {
+                      setPageState({ status: "loading" })
+                      setSelectedRole(value)
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    aria-label="Filter users by role"
+                    className="w-full border-[#142B45]/15 text-[#142B45] sm:w-[170px]"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="end">
+                    <SelectItem value="ALL">All Users</SelectItem>
+                    <SelectItem value="ADMIN">Admin</SelectItem>
+                    <SelectItem value="OPERATOR">Operator</SelectItem>
+                    <SelectItem value="PASSENGER">Passenger</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {pageState.status === "success" && (
+                <span className="w-fit rounded-full bg-[#35C77A]/15 px-3 py-1 text-sm font-medium text-[#142B45]">
+                  {pageState.users.length}{" "}
+                  {pageState.users.length === 1 ? "user" : "users"}
+                </span>
+              )}
+            </div>
           </div>
 
           {pageState.status === "loading" && (
@@ -138,6 +184,7 @@ export default function AdminUsersPage() {
           {pageState.status === "success" && (
             <UsersTable
               users={pageState.users}
+              selectedRole={selectedRole}
               currentUserId={
                 isSessionPending ? null : (session?.user.id ?? null)
               }

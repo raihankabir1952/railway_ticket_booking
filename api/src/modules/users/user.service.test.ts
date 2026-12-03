@@ -4,6 +4,47 @@ import { ObjectId, type UpdateResult } from "mongodb";
 import { userCollection, type User } from "./user.model.ts";
 import userServices from "./user.service.ts";
 
+test("loads users for a valid role in newest-first order", async (t) => {
+  const cursor = userCollection.find({});
+  const find = t.mock.method(userCollection, "find", () => cursor);
+  const sort = t.mock.method(cursor, "sort", () => cursor);
+  const users: User[] = [];
+  t.mock.method(cursor, "toArray", async () => users);
+
+  assert.deepEqual(await userServices.loadAllUsers("OPERATOR"), {
+    status: "success",
+    users,
+  });
+  assert.deepEqual(find.mock.calls[0]?.arguments[0], { role: "OPERATOR" });
+  assert.deepEqual(sort.mock.calls[0]?.arguments[0], { createdAt: -1 });
+});
+
+test("loads all users in newest-first order when no role is selected", async (t) => {
+  const cursor = userCollection.find({});
+  const find = t.mock.method(userCollection, "find", () => cursor);
+  const sort = t.mock.method(cursor, "sort", () => cursor);
+  const users: User[] = [];
+  t.mock.method(cursor, "toArray", async () => users);
+
+  assert.deepEqual(await userServices.loadAllUsers(undefined), {
+    status: "success",
+    users,
+  });
+  assert.deepEqual(find.mock.calls[0]?.arguments[0], {});
+  assert.deepEqual(sort.mock.calls[0]?.arguments[0], { createdAt: -1 });
+});
+
+test("rejects an invalid user-list role without querying MongoDB", async (t) => {
+  const find = t.mock.method(userCollection, "find", () =>
+    userCollection.find({}),
+  );
+
+  assert.deepEqual(await userServices.loadAllUsers("SUPERVISOR"), {
+    status: "invalid-role",
+  });
+  assert.equal(find.mock.callCount(), 0);
+});
+
 function updateResult(
   matchedCount: number,
   acknowledged = true,

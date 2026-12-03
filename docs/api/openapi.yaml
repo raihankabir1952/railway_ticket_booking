@@ -602,6 +602,31 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /users:
+    get:
+      tags: [Admin]
+      operationId: listAdminUsers
+      summary: List users (Admin only)
+      description: |
+        Optionally filter by role. Results are always sorted by `createdAt`
+        descending, including when a role filter is supplied.
+      x-module: admin
+      parameters:
+        - $ref: '#/components/parameters/UserRoleFilter'
+      responses:
+        '200':
+          description: User directory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDirectoryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /admin/users/{userId}/role:
     patch:
       tags: [Admin]
@@ -690,6 +715,13 @@ components:
         type: string
         minLength: 1
       example: usr_01J8ZQ3M4K
+    UserRoleFilter:
+      name: role
+      in: query
+      required: false
+      description: Filter users by role. Invalid values return 400.
+      schema:
+        $ref: '#/components/schemas/Role'
     Origin:
       name: origin
       in: query
@@ -1457,6 +1489,39 @@ components:
     Role:
       type: string
       enum: [PASSENGER, OPERATOR, ADMIN]
+    AdminUserDirectoryResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUserDirectoryEntry'
+    AdminUserDirectoryEntry:
+      type: object
+      required: [_id, name, email, emailVerified, role, createdAt, updatedAt]
+      properties:
+        _id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        emailVerified:
+          type: boolean
+        phoneNumber:
+          type: string
+        image:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     AdminUserResponse:
       type: object
       required: [id, name, email, role]

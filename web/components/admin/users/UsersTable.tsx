@@ -25,6 +25,7 @@ import type { User, UserRole } from "@/types/user"
 
 interface UsersTableProps {
   users: User[]
+  selectedRole: UserRole | "ALL"
   currentUserId: string | null
   onRoleUpdated: (userId: string, role: UserRole) => void
 }
@@ -64,6 +65,7 @@ function RoleBadge({ role }: { role: UserRole }) {
 
 export default function UsersTable({
   users,
+  selectedRole,
   currentUserId,
   onRoleUpdated,
 }: UsersTableProps) {
@@ -161,6 +163,11 @@ export default function UsersTable({
   }
 
   if (users.length === 0) {
+    const roleLabel =
+      selectedRole === "ALL"
+        ? null
+        : selectedRole.charAt(0) + selectedRole.slice(1).toLowerCase()
+
     return (
       <div className="flex min-h-64 flex-col items-center justify-center px-5 py-10 text-center">
         <UsersRound
@@ -169,10 +176,12 @@ export default function UsersTable({
           strokeWidth={1.6}
         />
         <h3 className="mt-4 font-semibold text-[#142B45]">
-          No user accounts found
+          {roleLabel ? `No ${roleLabel} users found` : "No user accounts found"}
         </h3>
         <p className="mt-1 text-sm text-[#64748B]">
-          There are no users to display.
+          {roleLabel
+            ? "Try another role filter to see more accounts."
+            : "There are no users to display."}
         </p>
       </div>
     )

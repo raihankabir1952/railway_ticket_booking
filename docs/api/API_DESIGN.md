@@ -465,6 +465,12 @@ Success response:
 
 ### 6.4 Admin user and role management — `identity` and `admin` modules
 
+#### `GET /api/v1/users`
+
+Admin-only user directory. The optional `role` query parameter accepts
+`PASSENGER`, `OPERATOR`, or `ADMIN`; any other value returns `400`. Results are
+sorted by `createdAt` descending for both filtered and unfiltered requests.
+
 #### `POST /api/v1/admin/users`
 
 Admin creates a user through a server-only path that calls Better Auth's server API/adapter. Role is accepted here because the caller is an authenticated Admin; it is still validated server-side.

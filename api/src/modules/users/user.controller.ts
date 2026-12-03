@@ -2,11 +2,16 @@ import type { Request, Response } from "express";
 import userServices from "./user.service.ts";
 
 const getAllUsers = async (req: Request, res: Response) => {
-  const users = await userServices.loadAllUsers();
+  const result = await userServices.loadAllUsers(req.query.role);
 
-  res.send({
-    data: users,
-  });
+  if (result.status === "invalid-role") {
+    res.status(400).json({
+      error: "Invalid role. Allowed values: PASSENGER, OPERATOR, ADMIN.",
+    });
+    return;
+  }
+
+  res.send({ data: result.users });
 };
 
 const changeUserRole = async (req: Request, res: Response) => {

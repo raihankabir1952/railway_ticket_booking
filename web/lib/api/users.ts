@@ -31,8 +31,14 @@ function isUsersResponse(value: unknown): value is { data: User[] } {
   return isRecord(value) && Array.isArray(value.data) && value.data.every(isUser)
 }
 
-export async function getUsers(signal?: AbortSignal): Promise<User[]> {
-  const response = await fetch(usersEndpoint, {
+export async function getUsers(
+  signal?: AbortSignal,
+  role?: UserRole,
+): Promise<User[]> {
+  const endpoint = role
+    ? `${usersEndpoint}?role=${encodeURIComponent(role)}`
+    : usersEndpoint
+  const response = await fetch(endpoint, {
     cache: "no-store",
     credentials: "include",
     signal,

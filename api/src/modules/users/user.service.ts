@@ -9,15 +9,27 @@ export type ChangeUserRoleResult =
   | { status: "not-found" }
   | { status: "database-failure" };
 
-const loadAllUsers = async (): Promise<User[]> => {
-  const users = await userCollection.find().toArray();
-
-  return users;
-};
+export type LoadAllUsersResult =
+  | { status: "success"; users: User[] }
+  | { status: "invalid-role" };
 
 function isUserRole(role: unknown): role is UserRole {
   return role === "PASSENGER" || role === "OPERATOR" || role === "ADMIN";
 }
+
+const loadAllUsers = async (role: unknown): Promise<LoadAllUsersResult> => {
+  if (role !== undefined && !isUserRole(role)) {
+    return { status: "invalid-role" };
+  }
+
+  const filter = role === undefined ? {} : { role };
+  const users = await userCollection
+    .find(filter)
+    .sort({ createdAt: -1 })
+    .toArray();
+
+  return { status: "success", users };
+};
 
 const changeUserRole = async (
   userId: string,

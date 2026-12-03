@@ -174,6 +174,7 @@
 | AC-UC-013-02 | An authenticated Admin selects an existing user and an allowed role. | Role change completes. | The user's role changes to the selected value and subsequent authorization uses the changed role. | FR-024, FR-025, PERM-009, BINV-016 |
 | AC-UC-013-03 | An authenticated Operator or Passenger attempts user creation or role change. | The attempt is evaluated. | Access is denied. | FR-025, PERM-009, BINV-016 |
 | AC-UC-013-04 | A role value outside `PASSENGER`, `OPERATOR`, and `ADMIN` is submitted. | The request is evaluated. | It is rejected and no role outside the three approved roles is assigned. | FR-024, CON-010 |
+| AC-UC-013-05 | An authenticated Admin opens the user directory or selects a role filter. | `GET /api/v1/users` is called with no role or an allowed role value. | All users or only users with the selected role are returned in `createdAt` descending order. An unsupported role value is rejected. | FR-024, PERM-009, CON-010 |
 
 ---
 
