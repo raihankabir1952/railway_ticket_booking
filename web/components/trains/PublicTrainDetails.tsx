@@ -1,7 +1,9 @@
+
 "use client"
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { ArrowLeft, LoaderCircle, MapPin, TrainFront } from "lucide-react"
 import { toast } from "sonner"
 import { getPublicTrainDetails, TrainApiError } from "@/lib/api/trains"
@@ -14,13 +16,17 @@ function formatTime(value: string | null | undefined): string {
 
   const [hours, minutes] = value.split(":").map(Number)
   const period = hours >= 12 ? "PM" : "AM"
+
   return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${period}`
 }
 
 function formatDate(value?: string): string {
   if (!value) return "Not available"
+
   const date = new Date(value)
+
   if (Number.isNaN(date.getTime())) return "Not available"
+
   return new Intl.DateTimeFormat("en-BD", {
     dateStyle: "medium",
     timeZone: "Asia/Dhaka",
@@ -35,27 +41,55 @@ function formatFare(amountMinor: number): string {
   }).format(amountMinor / 100)
 }
 
-function DetailRow({ label, value }: { label: string; value: string }) {
+function DetailRow({
+  label,
+  value,
+}: {
+  label: string
+  value: string
+}) {
   return (
     <div className="flex items-start justify-between gap-5 border-b border-[#E8EEF2] py-3 last:border-0 last:pb-0">
       <dt className="text-sm text-[#667789]">{label}</dt>
-      <dd className="text-right text-sm font-medium text-[#142B45]">{value}</dd>
+      <dd className="text-right text-sm font-medium text-[#142B45]">
+        {value}
+      </dd>
     </div>
   )
 }
 
-export default function PublicTrainDetails({ trainId }: { trainId: string }) {
+export default function PublicTrainDetails({
+  trainId,
+}: {
+  trainId: string
+}) {
+  const searchParams = useSearchParams()
+
+  const from = searchParams.get("from") || ""
+  const to = searchParams.get("to") || ""
+  const date = searchParams.get("date") || ""
+
+  const bookingUrl =
+    `/booking?trainId=${encodeURIComponent(trainId)}` +
+    `&from=${encodeURIComponent(from)}` +
+    `&to=${encodeURIComponent(to)}` +
+    `&date=${encodeURIComponent(date)}`
+
   const [result, setResult] = useState<{
     trainId: string
     train?: PublicTrain
     error?: string
     notFound?: boolean
   }>()
+
   const isLoading = result?.trainId !== trainId
   const train = result?.trainId === trainId ? result.train : undefined
+
   const errorMessage =
     result?.trainId === trainId ? (result.error ?? "") : ""
-  const isNotFound = result?.trainId === trainId && result.notFound === true
+
+  const isNotFound =
+    result?.trainId === trainId && result.notFound === true
 
   useEffect(() => {
     const controller = new AbortController()
@@ -64,13 +98,18 @@ export default function PublicTrainDetails({ trainId }: { trainId: string }) {
       .then((details) => setResult({ trainId, train: details }))
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === "AbortError") return
-        const notFound = error instanceof TrainApiError &&
+
+        const notFound =
+          error instanceof TrainApiError &&
           (error.status === 400 || error.status === 404)
+
         const message =
           error instanceof Error
             ? error.message
             : "Could not load this train's details."
+
         setResult({ trainId, error: message, notFound })
+
         if (!notFound) toast.error(message)
       })
 
@@ -106,9 +145,11 @@ export default function PublicTrainDetails({ trainId }: { trainId: string }) {
               ? "Train not found"
               : "Train details could not be loaded"}
           </h1>
+
           <p className="mt-2 text-sm leading-6 text-[#52677A]">
             {errorMessage || "The requested train is unavailable."}
           </p>
+
           <Link
             href="/"
             className="mt-5 inline-flex min-h-10 items-center justify-center rounded-lg bg-[#142B45] px-4 text-sm font-semibold text-white hover:bg-[#1D3B5B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35C77A]"
@@ -140,6 +181,7 @@ export default function PublicTrainDetails({ trainId }: { trainId: string }) {
               <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/10 text-[#35C77A]">
                 <TrainFront aria-hidden="true" size={27} />
               </span>
+
               <div>
                 <p className="text-sm font-medium text-white/65">
                   Train {train.number}
@@ -149,6 +191,7 @@ export default function PublicTrainDetails({ trainId }: { trainId: string }) {
                 </h1>
               </div>
             </div>
+
             <span className="inline-flex w-fit items-center gap-2 rounded-full border border-[#35C77A]/30 bg-[#35C77A]/10 px-3 py-1.5 text-sm font-medium text-[#8AE4AF]">
               <span className="size-2 rounded-full bg-[#35C77A]" />
               Active
@@ -162,6 +205,7 @@ export default function PublicTrainDetails({ trainId }: { trainId: string }) {
               <span className="grid size-10 place-items-center rounded-xl bg-[#E8F7EF] text-[#208B53]">
                 <MapPin aria-hidden="true" size={19} />
               </span>
+
               <div>
                 <h2 className="font-semibold">Route and stops</h2>
                 <p className="mt-0.5 text-sm text-[#667789]">
@@ -175,7 +219,10 @@ export default function PublicTrainDetails({ trainId }: { trainId: string }) {
                 {route.map((stop, index) => {
                   const isFirst = index === 0
                   const isLast = index === route.length - 1
-                  const stopName = stop.name.trim() || "Station name not available"
+
+                  const stopName =
+                    stop.name.trim() || "Station name not available"
+
                   const stopTime = [
                     stop.arrivalTime
                       ? `Arrives ${formatTime(stop.arrivalTime)}`
@@ -200,11 +247,13 @@ export default function PublicTrainDetails({ trainId }: { trainId: string }) {
                             : "bg-white ring-[#8FA2B3]"
                         }`}
                       />
+
                       <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                         <div>
                           <p className="font-semibold text-[#142B45]">
                             {stopName}
                           </p>
+
                           <p className="mt-1 text-xs font-medium text-[#667789]">
                             {isFirst
                               ? "Origin"
@@ -214,6 +263,7 @@ export default function PublicTrainDetails({ trainId }: { trainId: string }) {
                             {stopTime ? ` · ${stopTime}` : ""}
                           </p>
                         </div>
+
                         {isFirst ? (
                           <span className="text-sm text-[#8A9AAA]">
                             Fare not applicable
@@ -247,24 +297,33 @@ export default function PublicTrainDetails({ trainId }: { trainId: string }) {
                 Published train details and current record data.
               </p>
             </header>
+
             <dl>
-              <DetailRow label="Train number" value={train.number || "—"} />
+              <DetailRow
+                label="Train number"
+                value={train.number || "—"}
+              />
+
               <DetailRow
                 label="Full-route fare"
                 value={formatFare(train.fare.amountMinor)}
               />
+
               <DetailRow
                 label="Departure"
                 value={formatTime(train.departureTime)}
               />
+
               <DetailRow
                 label="Arrival"
                 value={formatTime(train.arrivalTime)}
               />
+
               <DetailRow
                 label="Total capacity"
                 value={String(train.capacity)}
               />
+
               <DetailRow
                 label="Available seats"
                 value={
@@ -273,6 +332,7 @@ export default function PublicTrainDetails({ trainId }: { trainId: string }) {
                     : "Not available"
                 }
               />
+
               <DetailRow
                 label="Confirmed seats"
                 value={
@@ -281,12 +341,23 @@ export default function PublicTrainDetails({ trainId }: { trainId: string }) {
                     : "Not available"
                 }
               />
+
               <DetailRow label="Created" value={createdDate} />
+
               <DetailRow
                 label="Last updated"
                 value={formatDate(train.updatedAt)}
               />
             </dl>
+
+            {from && to && date && (
+              <Link
+                href={bookingUrl}
+                className="mt-6 flex min-h-12 w-full items-center justify-center rounded-xl bg-[#35C77A] px-5 text-sm font-semibold text-[#142B45] transition-colors hover:bg-[#29B86B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#142B45]"
+              >
+                Book Now
+              </Link>
+            )}
           </section>
         </div>
       </div>

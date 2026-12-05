@@ -200,7 +200,13 @@ export default function TrainSearchResults({
               {matchingResult.trains.length === 1 ? "train" : "trains"} found
             </p>
             {matchingResult.trains.map((train) => (
-              <TrainResultCard key={train.id} train={train} />
+              <TrainResultCard
+                key={train.id}
+                train={train}
+                from={from}
+                to={to}
+                date={date}
+              />
             ))}
           </section>
         ) : (
