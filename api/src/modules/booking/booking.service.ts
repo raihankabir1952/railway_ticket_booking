@@ -26,9 +26,14 @@ type CreateBookingResult =
     | { status: "invalid-route" }
     | { status: "not-enough-seats" };
 
+
+
+//book a train ticket for a passenger
 const createBooking = async (
     input: CreateBookingInput,
 ): Promise<CreateBookingResult> => {
+    await expirePendingBookings();
+    
     const {
         passengerId,
         trainId,
@@ -284,6 +289,27 @@ const createBooking = async (
     }
 };
 
+//check for expired bookings and update their status to "EXPIRED"
+const expirePendingBookings = async () => {
+    const now = new Date();
+
+    const result = await bookingCollection.updateMany(
+        {
+            status: "PENDING_PAYMENT",
+            expiresAt: { $lte: now },
+        },
+        {
+            $set: {
+                status: "EXPIRED",
+                updatedAt: now,
+            },
+        },
+    );
+
+    return result.modifiedCount;
+};
+
 export default {
     createBooking,
+    expirePendingBookings,
 };
