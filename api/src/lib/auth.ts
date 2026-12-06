@@ -24,6 +24,16 @@ export const auth = betterAuth({
         required: true,
       },
 
+      address: {
+        type: "string",
+        required: false,
+      },
+
+      city: {
+        type: "string",
+        required: false,
+      },
+
       role: {
         type: ["PASSENGER", "OPERATOR", "ADMIN"],
         required: false,

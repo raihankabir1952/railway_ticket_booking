@@ -1,37 +1,47 @@
+
 import { ObjectId, Long } from "mongodb";
 import { db } from "../../config/db.ts";
 
 export type PaymentProvider = "SSLCOMMERZ";
 
-export type PaymentTransactionStatus = "SUCCEEDED";
+export type PaymentTransactionStatus =
+  | "PENDING"
+  | "SUCCEEDED"
+  | "FAILED"
+  | "CANCELLED"
+  | "EXPIRED";
 
 export type Currency = "BDT";
 
 export interface Money {
-    amountMinor: Long;
-    currency: Currency;
+  amountMinor: Long;
+  currency: Currency;
 }
 
 export interface Payment {
-    _id: ObjectId;
+  _id: ObjectId;
 
-    bookingId: ObjectId;
+  bookingId: ObjectId;
 
-    provider: PaymentProvider;
+  provider: PaymentProvider;
 
-    providerTransactionId: string;
+  providerTransactionId: string;
 
-    providerValidationId?: string | null;
+  providerSessionKey?: string | null;
 
-    status: PaymentTransactionStatus;
+  providerValidationId?: string | null;
 
-    amount: Money;
+  gatewayPageURL?: string | null;
 
-    receivedAt: Date;
+  status: PaymentTransactionStatus;
 
-    createdAt: Date;
+  amount: Money;
 
-    updatedAt: Date;
+  receivedAt?: Date;
+
+  createdAt: Date;
+
+  updatedAt: Date;
 }
 
-export const paymentsCollection = db.collection<Payment>('payments');
+export const paymentsCollection = db.collection<Payment>("payments");

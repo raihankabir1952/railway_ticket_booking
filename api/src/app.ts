@@ -1,3 +1,4 @@
+
 import express, { type Express, type Request, type Response } from "express";
 import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
@@ -20,6 +21,7 @@ app.all("/api/auth/*splat", toNodeHandler(auth));
 
 // Body parser
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 // Existing API routes
 app.use("/api/v1", router);

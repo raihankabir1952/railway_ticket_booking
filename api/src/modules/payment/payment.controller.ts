@@ -1,12 +1,190 @@
+
 import type { Request, Response } from "express";
+import { fromNodeHeaders } from "better-auth/node";
+
+import { auth } from "../../lib/auth.ts";
 import paymentService from "./payment.service.ts";
- 
-const getAllPayments = async(req: Request, res: Response) =>{
+
+const startPayment = async (req: Request, res: Response) => {
+  try {
+    // 1. Get logged-in user session
+    const session = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers),
+    });
+
+    if (!session?.user?.id) {
+      return res.status(401).send({
+        message: "Please login to make payment.",
+      });
+    }
+
+    // 2. Only passengers can make payment
+    if (session.user.role !== "PASSENGER") {
+      return res.status(403).send({
+        message: "Only passengers can make payment.",
+      });
+    }
+
+    // 3. Start payment
+    const result = await paymentService.startPayment({
+      bookingId: req.body.bookingId,
+      passengerId: session.user.id,
+
+      customer: {
+        name: session.user.name,
+        email: session.user.email,
+        phoneNumber: session.user.phoneNumber,
+        address: session.user.address ?? undefined,
+        city: session.user.city ?? undefined,
+      },
+    });
+
+    // 4. Handle service response
+    switch (result.status) {
+      case "success":
+        return res.status(200).send({
+          message: "Payment session created successfully.",
+          data: {
+            paymentId: result.paymentId,
+            gatewayPageURL: result.gatewayPageURL,
+          },
+        });
+
+      case "invalid-booking-id":
+        return res.status(400).send({
+          message: "Invalid booking ID.",
+        });
+
+      case "booking-not-found":
+        return res.status(404).send({
+          message: "Booking not found.",
+        });
+
+      case "booking-not-pending":
+        return res.status(409).send({
+          message: "This booking is not waiting for payment.",
+        });
+
+      case "booking-expired":
+        return res.status(409).send({
+          message: "Booking reservation has expired.",
+        });
+
+      case "invalid-customer-info":
+        return res.status(400).send({
+          message: "Customer information is incomplete.",
+        });
+
+      case "invalid-amount":
+        return res.status(400).send({
+          message: "Invalid payment amount.",
+        });
+
+      case "payment-already-initiated":
+        return res.status(409).send({
+          message: "A payment session already exists for this booking.",
+        });
+    }
+  } catch (error) {
+    console.error("Start payment error:", error);
+
+    return res.status(500).send({
+      message: "Failed to initiate payment.",
+    });
+  }
+};
+
+const successCallback = async (req: Request, res: Response) => {
+  try {
+    const { val_id, tran_id } = req.body;
+
+    if (
+      typeof val_id !== "string" ||
+      typeof tran_id !== "string" ||
+      !val_id ||
+      !tran_id
+    ) {
+      return res.status(400).send({
+        message: "Missing payment validation information.",
+      });
+    }
+
+    // Verify payment and confirm booking
+    const result = await paymentService.verifyPayment({
+      valId: val_id,
+      transactionId: tran_id,
+    });
+
+    switch (result.status) {
+      case "verified":
+        return res.status(200).send({
+          message: "Payment successfully verified and booking confirmed.",
+          data: {
+            paymentId: result.paymentId,
+            bookingId: result.bookingId,
+          },
+        });
+
+      case "payment-not-found":
+        return res.status(404).send({
+          message: "Payment record not found.",
+        });
+
+      case "payment-not-pending":
+        return res.status(409).send({
+          message: "Payment is not pending.",
+        });
+
+      case "booking-expired":
+        return res.status(409).send({
+          message: "Booking reservation has expired.",
+        });
+
+      case "booking-not-pending":
+        return res.status(409).send({
+          message: "Booking is not waiting for payment.",
+        });
+
+      case "validation-failed":
+      case "transaction-mismatch":
+      case "amount-mismatch":
+      case "currency-mismatch":
+        return res.status(400).send({
+          message: "Payment verification failed.",
+        });
+
+      case "risk-review":
+        return res.status(202).send({
+          message: "Payment requires manual review.",
+        });
+    }
+  } catch (error) {
+    console.error("Payment verification error:", error);
+
+    return res.status(500).send({
+      message: "Failed to verify payment.",
+    });
+  }
+};
+
+const getAllPayments = async (req: Request, res: Response) => {
+  try {
     const payments = await paymentService.loadAllPayments();
-    res.send({
-        data:payments
-    })
-}
+
+    return res.status(200).send({
+      data: payments,
+    });
+  } catch (error) {
+    console.error("Get payments error:", error);
+
+    return res.status(500).send({
+      message: "Failed to load payments.",
+    });
+  }
+};
+
 export default {
-    getAllPayments
-}
+  startPayment,
+  successCallback,
+  getAllPayments,
+};
