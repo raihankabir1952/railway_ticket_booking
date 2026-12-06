@@ -5,6 +5,7 @@ import { availabilityRouter } from "../modules/availability/availability.route.t
 import { stationRouter } from "../modules/station/station.route.ts";
 import { userRouter } from "../modules/users/user.routes.ts";
 import { bookingRoutes } from "../modules/booking/booking.routes.ts";
+import { stationRequestRouter } from "../modules/station-request/station-request.routes.ts";
 
 const router = Router();
 
@@ -14,4 +15,6 @@ router.use('/availability', availabilityRouter)
 router.use('/stations', stationRouter)
 router.use('/users', userRouter)
 router.use('/bookings', bookingRoutes)
+router.use("/station-requests", stationRequestRouter);
+
 export default router;
