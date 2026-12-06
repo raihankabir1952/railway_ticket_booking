@@ -11,6 +11,14 @@ export const authClient = createAuthClient({
           type: "string",
           required: true,
         },
+        address: {
+          type: "string",
+          required: false,
+        },
+        city: {
+          type: "string",
+          required: false,
+        },
         role: {
           type: "string",
           required: false,

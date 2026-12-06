@@ -1,8 +1,15 @@
+
 "use client"
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LayoutDashboard, LogOut, TrainFront, UsersRound } from "lucide-react"
+import {
+  LayoutDashboard,
+  LogOut,
+  MapPin,
+  TrainFront,
+  UsersRound,
+} from "lucide-react"
 import {
   Sheet,
   SheetContent,
@@ -35,6 +42,11 @@ const navigationSections = [
         href: "/dashboard/admin/users",
         icon: UsersRound,
       },
+      {
+        label: "Manage Stations",
+        href: "/dashboard/admin/stations",
+        icon: MapPin,
+      },
     ],
   },
 ]
@@ -54,6 +66,7 @@ function SidebarContents({
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#35C77A] text-[#142B45]">
           <TrainFront aria-hidden="true" size={21} strokeWidth={2.2} />
         </span>
+
         <div className="min-w-0">
           <p className="truncate text-lg font-bold tracking-tight">
             Rail<span className="text-[#35C77A]">Way</span>
@@ -62,7 +75,10 @@ function SidebarContents({
         </div>
       </div>
 
-      <nav aria-label="Admin navigation" className="flex-1 overflow-y-auto px-3 py-6">
+      <nav
+        aria-label="Admin navigation"
+        className="flex-1 overflow-y-auto px-3 py-6"
+      >
         {navigationSections.map(({ label, items }, index) => (
           <section
             key={label}
@@ -72,6 +88,7 @@ function SidebarContents({
             <h2 className="mb-2 px-3 text-xs font-semibold text-[#DCE6F0]/55">
               {label}
             </h2>
+
             <ul className="space-y-1">
               {items.map(({ label: itemLabel, href, icon: Icon }) => {
                 const isActive =
@@ -100,6 +117,7 @@ function SidebarContents({
                             : "text-[#DCE6F0]/70 group-hover:text-white"
                         }
                       />
+
                       {itemLabel}
                     </Link>
                   </li>
@@ -144,6 +162,7 @@ export default function AdminSidebar({
             <SheetHeader className="sr-only">
               <SheetTitle>Admin navigation</SheetTitle>
             </SheetHeader>
+
             <SidebarContents
               onNavigate={() => onMobileOpenChange(false)}
               onLogout={onLogout}

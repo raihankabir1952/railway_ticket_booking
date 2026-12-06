@@ -1,115 +1,215 @@
-import type { Station, TrainSearchStation } from "@/types/station"
+
+import type {
+  Station,
+  TrainSearchStation,
+  CreateStationInput,
+  UpdateStationInput,
+} from "@/types/station";
 
 const apiBaseUrl = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
-).replace(/\/+$/, "")
-const stationsEndpoint = `${apiBaseUrl}/api/v1/stations`
-const trainSearchStationsEndpoint = `${apiBaseUrl}/api/v1/trains/search/stations`
+).replace(/\/+$/, "");
+
+const stationsEndpoint = `${apiBaseUrl}/api/v1/stations`;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null
+  return typeof value === "object" && value !== null;
 }
 
-function getStationId(value: unknown): string | null {
-  if (typeof value === "string") return value
-  if (isRecord(value) && typeof value.$oid === "string") return value.$oid
-  return null
+function isStation(value: unknown): value is Station {
+  return (
+    isRecord(value) &&
+    typeof value._id === "string" &&
+    typeof value.name === "string" &&
+    typeof value.code === "string" &&
+    typeof value.division === "string" &&
+    typeof value.isActive === "boolean" &&
+    typeof value.createdAt === "string" &&
+    typeof value.updatedAt === "string"
+  );
 }
 
-function parseStation(value: unknown): Station | null {
-  if (!isRecord(value)) return null
+function isTrainSearchStation(
+  value: unknown,
+): value is TrainSearchStation {
+  return (
+    isRecord(value) &&
+    typeof value.name === "string" &&
+    (value.code === undefined || typeof value.code === "string")
+  );
+}
 
-  const id = getStationId(value._id)
-  if (
-    !id ||
-    typeof value.name !== "string" ||
-    typeof value.code !== "string" ||
-    typeof value.division !== "string" ||
-    typeof value.isActive !== "boolean"
-  ) {
-    return null
+function isStationResponse(
+  value: unknown,
+): value is { data: Station } {
+  return isRecord(value) && isStation(value.data);
+}
+
+function isStationsResponse(
+  value: unknown,
+): value is { data: Station[] } {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.data) &&
+    value.data.every(isStation)
+  );
+}
+
+function isTrainSearchStationsResponse(
+  value: unknown,
+): value is { data: TrainSearchStation[] } {
+  return (
+    isRecord(value) &&
+    Array.isArray(value.data) &&
+    value.data.every(isTrainSearchStation)
+  );
+}
+
+async function getErrorMessage(response: Response): Promise<string> {
+  try {
+    const payload: unknown = await response.json();
+
+    if (isRecord(payload) && typeof payload.message === "string") {
+      return payload.message;
+    }
+  } catch {
+    // Use the default HTTP error message.
   }
 
-  return {
-    id,
-    name: value.name,
-    code: value.code,
-    division: value.division,
-    isActive: value.isActive,
-  }
+  return `The stations service returned HTTP ${response.status}.`;
 }
 
-export async function getStations(signal?: AbortSignal): Promise<Station[]> {
+// Public: Load active stations for train search
+export async function getTrainSearchStations(
+  signal?: AbortSignal,
+): Promise<TrainSearchStation[]> {
   const response = await fetch(stationsEndpoint, {
     cache: "no-store",
     credentials: "include",
     signal,
-  })
+  });
 
   if (!response.ok) {
-    throw new Error(`The stations service returned HTTP ${response.status}.`)
+    throw new Error(await getErrorMessage(response));
   }
 
-  let payload: unknown
-  try {
-    payload = await response.json()
-  } catch {
-    throw new Error("The stations service returned invalid JSON.")
+  const payload: unknown = await response.json();
+
+  if (!isTrainSearchStationsResponse(payload)) {
+    throw new Error("The stations service returned unexpected data.");
   }
 
-  if (!isRecord(payload) || !Array.isArray(payload.data)) {
-    throw new Error("The stations service returned data in an unexpected format.")
-  }
-
-  const stations = payload.data.map(parseStation)
-  if (stations.some((station) => station === null)) {
-    throw new Error("The stations service returned an invalid station.")
-  }
-
-  return stations.filter((station): station is Station => station !== null)
+  return payload.data;
 }
 
-export async function getTrainSearchStations(
+// Admin: Load all stations
+export async function getStations(
   signal?: AbortSignal,
-): Promise<TrainSearchStation[]> {
-  const response = await fetch(trainSearchStationsEndpoint, {
+): Promise<Station[]> {
+  const response = await fetch(`${stationsEndpoint}/admin`, {
     cache: "no-store",
     credentials: "include",
     signal,
-  })
+  });
 
   if (!response.ok) {
-    throw new Error(
-      `The train search stations service returned HTTP ${response.status}.`,
-    )
+    throw new Error(await getErrorMessage(response));
   }
 
-  let payload: unknown
-  try {
-    payload = await response.json()
-  } catch {
-    throw new Error("The train search stations service returned invalid JSON.")
+  const payload: unknown = await response.json();
+
+  if (!isStationsResponse(payload)) {
+    throw new Error("The stations service returned unexpected data.");
   }
 
-  if (!isRecord(payload) || !Array.isArray(payload.data)) {
-    throw new Error(
-      "The train search stations service returned data in an unexpected format.",
-    )
+  return payload.data;
+}
+
+// Admin: Create station
+export async function createStation(
+  input: CreateStationInput,
+): Promise<Station> {
+  const response = await fetch(stationsEndpoint, {
+    method: "POST",
+    cache: "no-store",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(input),
+  });
+
+  if (!response.ok) {
+    throw new Error(await getErrorMessage(response));
   }
 
-  const stations: unknown[] = payload.data
-  const isTrainSearchStation = (
-    station: unknown,
-  ): station is TrainSearchStation =>
-    isRecord(station) &&
-    typeof station.name === "string" &&
-    (station.code === undefined || typeof station.code === "string")
+  const payload: unknown = await response.json();
 
-  if (!stations.every(isTrainSearchStation)) {
-    throw new Error(
-      "The train search stations service returned an invalid station.",
-    )
+  if (!isStationResponse(payload)) {
+    throw new Error("The stations service returned unexpected data.");
   }
 
-  return stations
+  return payload.data;
+}
+
+// Admin: Update station information
+export async function updateStation(
+  stationId: string,
+  input: UpdateStationInput,
+): Promise<Station> {
+  const response = await fetch(
+    `${stationsEndpoint}/${encodeURIComponent(stationId)}`,
+    {
+      method: "PATCH",
+      cache: "no-store",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(input),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await getErrorMessage(response));
+  }
+
+  const payload: unknown = await response.json();
+
+  if (!isStationResponse(payload)) {
+    throw new Error("The stations service returned unexpected data.");
+  }
+
+  return payload.data;
+}
+
+// Admin: Activate or deactivate station
+export async function updateStationStatus(
+  stationId: string,
+  isActive: boolean,
+): Promise<Station> {
+  const response = await fetch(
+    `${stationsEndpoint}/${encodeURIComponent(stationId)}/status`,
+    {
+      method: "PATCH",
+      cache: "no-store",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ isActive }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await getErrorMessage(response));
+  }
+
+  const payload: unknown = await response.json();
+
+  if (!isStationResponse(payload)) {
+    throw new Error("The stations service returned unexpected data.");
+  }
+
+  return payload.data;
 }

@@ -122,6 +122,13 @@ const startPayment = async (input: StartPaymentInput) => {
       process.env.SSLCOMMERZ_STORE_IS_LIVE === "true",
     );
 
+    console.log("SSLCommerz customer field check:", {
+      cus_name: Boolean(customer.name?.trim()),
+      cus_email: Boolean(customer.email?.trim()),
+      cus_phone: Boolean(customer.phoneNumber?.trim()),
+      cus_country: "Bangladesh",
+    });
+
     const apiResponse = await sslcz.init({
       total_amount: totalAmount.toFixed(2),
       currency: "BDT",
@@ -149,6 +156,13 @@ const startPayment = async (input: StartPaymentInput) => {
       ...(customer.city && {
         cus_city: customer.city,
       }),
+    });
+
+    console.log("SSLCommerz init response:", {
+      status: apiResponse.status,
+      hasSessionKey: Boolean(apiResponse.sessionkey),
+      hasGatewayPageURL: Boolean(apiResponse.GatewayPageURL),
+      failedreason: apiResponse.failedreason ?? null,
     });
 
     if (

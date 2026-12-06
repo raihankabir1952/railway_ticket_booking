@@ -83,7 +83,7 @@ function validateStationInput(
 }
 
 const loadAllStations = async (): Promise<Station[]> => {
-  return stationCollection.find().sort({ name: 1 }).toArray();
+  return stationCollection.find().sort({ createdAt: -1 }).toArray();
 };
 
 const loadActiveStations = async (): Promise<Station[]> => {

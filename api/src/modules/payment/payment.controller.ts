@@ -25,6 +25,15 @@ const startPayment = async (req: Request, res: Response) => {
       });
     }
 
+    // 3. Check customer information
+    console.log("Payment customer field check:", {
+      name: Boolean(session.user.name?.trim()),
+      email: Boolean(session.user.email?.trim()),
+      phoneNumber: Boolean(session.user.phoneNumber?.trim()),
+      address: Boolean(session.user.address?.trim()),
+      city: Boolean(session.user.city?.trim()),
+    });
+
     // 3. Start payment
     const result = await paymentService.startPayment({
       bookingId: req.body.bookingId,

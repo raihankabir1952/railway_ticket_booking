@@ -18,6 +18,11 @@ import {
 import { toast } from "sonner"
 
 import {
+  createBooking,
+  initiatePayment,
+} from "@/lib/api/booking"
+
+import {
   getPublicTrainDetails,
   TrainApiError,
 } from "@/lib/api/trains"
@@ -53,12 +58,13 @@ export default function BookingPage() {
 
   const [train, setTrain] = useState<PublicTrainDetails | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState("")
   const [quantity, setQuantity] = useState(1)
+  const [isProcessing, setIsProcessing] = useState(false)
 
+  // Load train information
   useEffect(() => {
     if (!trainId) {
-      setError("Train information is missing.")
+      toast.error("Train information is missing.")
       setIsLoading(false)
       return
     }
@@ -66,7 +72,6 @@ export default function BookingPage() {
     const controller = new AbortController()
 
     setIsLoading(true)
-    setError("")
 
     getPublicTrainDetails(trainId, controller.signal)
       .then((details) => {
@@ -77,20 +82,17 @@ export default function BookingPage() {
           return
         }
 
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Could not load train information."
-
-        setError(message)
-
         if (
           error instanceof TrainApiError &&
           (error.status === 400 || error.status === 404)
         ) {
           toast.error("Train not found.")
         } else {
-          toast.error(message)
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : "Could not load train information.",
+          )
         }
       })
       .finally(() => {
@@ -102,6 +104,7 @@ export default function BookingPage() {
     return () => controller.abort()
   }, [trainId])
 
+  // Loading state
   if (isLoading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F4F7FA]">
@@ -113,7 +116,8 @@ export default function BookingPage() {
     )
   }
 
-  if (error || !train) {
+  // Train not found state
+  if (!train) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F4F7FA] px-4">
         <div className="w-full max-w-lg rounded-2xl bg-white p-8 text-center shadow-sm">
@@ -123,22 +127,23 @@ export default function BookingPage() {
             Unable to load booking information
           </h1>
 
-          <p className="mt-2 text-sm text-red-500">
-            {error || "Train information is unavailable."}
+          <p className="mt-2 text-sm text-[#667789]">
+            Please check your train information and try again.
           </p>
         </div>
       </main>
     )
   }
 
+  // Validate selected route
   const fromIndex = train.route.findIndex(
     (stop) =>
-      stop.name.trim().toLowerCase() === from.trim().toLowerCase()
+      stop.name.trim().toLowerCase() === from.trim().toLowerCase(),
   )
 
   const toIndex = train.route.findIndex(
     (stop) =>
-      stop.name.trim().toLowerCase() === to.trim().toLowerCase()
+      stop.name.trim().toLowerCase() === to.trim().toLowerCase(),
   )
 
   const isValidRoute =
@@ -146,12 +151,13 @@ export default function BookingPage() {
     toIndex !== -1 &&
     fromIndex < toIndex
 
+  // Calculate journey fare
   const journeyFareMinor = isValidRoute
     ? train.route
         .slice(fromIndex + 1, toIndex + 1)
         .reduce(
           (total, stop) => total + stop.fareFromPreviousMinor,
-          0
+          0,
         )
     : 0
 
@@ -165,6 +171,7 @@ export default function BookingPage() {
 
   const totalFareMinor = journeyFareMinor * quantity
 
+  // Ticket quantity controls
   const increaseQuantity = () => {
     if (quantity < train.capacity) {
       setQuantity((previous) => previous + 1)
@@ -177,8 +184,45 @@ export default function BookingPage() {
     }
   }
 
-  const handleConfirmBooking = () => {
-    toast.info("Booking confirmation will be available soon.")
+  // Create booking and initiate SSLCommerz payment
+  const handleConfirmBooking = async () => {
+    if (isProcessing) return
+
+    if (!trainId || !from || !to || !date || !isValidRoute) {
+      toast.error("Please select a valid journey.")
+      return
+    }
+
+    try {
+      setIsProcessing(true)
+
+      // Step 1: Create booking
+      const bookingId = await createBooking({
+        trainId,
+        fromStation: from,
+        toStation: to,
+        journeyDate: date,
+        quantity,
+      })
+
+      toast.success("Booking created successfully!")
+
+      // Step 2: Initiate payment
+      const gatewayPageURL = await initiatePayment(bookingId)
+
+      // Step 3: Redirect to SSLCommerz
+      window.location.href = gatewayPageURL
+    } catch (error) {
+      console.error("Booking and payment error:", error)
+
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to process booking.",
+      )
+
+      setIsProcessing(false)
+    }
   }
 
   return (
@@ -370,7 +414,7 @@ export default function BookingPage() {
                   <button
                     type="button"
                     onClick={decreaseQuantity}
-                    disabled={!isValidRoute || quantity <= 1}
+                    disabled={!isValidRoute || quantity <= 1 || isProcessing}
                     className="flex size-10 items-center justify-center rounded-lg border border-[#DCE5EC] text-[#142B45] transition hover:border-[#35C77A] hover:bg-[#EAF8F0] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Minus className="size-4" />
@@ -383,7 +427,7 @@ export default function BookingPage() {
                   <button
                     type="button"
                     onClick={increaseQuantity}
-                    disabled={!isValidRoute || quantity >= train.capacity}
+                    disabled={!isValidRoute || quantity >= train.capacity || isProcessing}
                     className="flex size-10 items-center justify-center rounded-lg bg-[#35C77A] text-white transition hover:bg-[#28AE67] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Plus className="size-4" />
@@ -445,11 +489,20 @@ export default function BookingPage() {
               <button
                 type="button"
                 onClick={handleConfirmBooking}
-                disabled={!isValidRoute}
+                disabled={!isValidRoute || isProcessing}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#35C77A] px-5 py-3.5 font-semibold text-white transition hover:bg-[#28AE67] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Confirm Booking
-                <ArrowRight className="size-4" />
+                {isProcessing ? (
+                  <>
+                    <LoaderCircle className="size-5 animate-spin" />
+                    Processing...
+                  </>
+                ) : (
+                  <>
+                    Confirm Booking
+                    <ArrowRight className="size-4" />
+                  </>
+                )}
               </button>
 
               <div className="flex items-start gap-2 rounded-lg bg-[#F4F7FA] p-3">
@@ -461,7 +514,7 @@ export default function BookingPage() {
               </div>
 
               <p className="text-center text-xs text-[#8493A1]">
-                Payment integration will be added later.
+                You will be redirected to SSLCommerz to complete your payment securely.
               </p>
 
             </div>
