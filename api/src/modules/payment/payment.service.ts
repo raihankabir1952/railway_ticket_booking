@@ -199,6 +199,14 @@ interface VerifyPaymentInput {
   transactionId: string;
 }
 
+interface FailPaymentInput {
+  transactionId: string;
+}
+
+interface CancelPaymentInput {
+  transactionId: string;
+}
+
 const verifyPayment = async (input: VerifyPaymentInput) => {
   const { valId, transactionId } = input;
 
@@ -382,6 +390,98 @@ const verifyPayment = async (input: VerifyPaymentInput) => {
   };
 };
 
+//Fail Payment
+const failPayment = async (input: FailPaymentInput) => {
+  const { transactionId } = input;
+
+  // 1. Find payment using transaction ID
+  const payment = await paymentsCollection.findOne({
+    providerTransactionId: transactionId,
+    provider: "SSLCOMMERZ",
+  });
+
+  if (!payment) {
+    return { status: "payment-not-found" as const };
+  }
+
+  // 2. Check current payment status
+  if (payment.status !== "PENDING") {
+    return { status: "payment-not-pending" as const };
+  }
+
+  // 3. Update payment status to FAILED
+  const now = new Date();
+
+  const result = await paymentsCollection.updateOne(
+    {
+      _id: payment._id,
+      status: "PENDING",
+    },
+    {
+      $set: {
+        status: "FAILED",
+        updatedAt: now,
+      },
+    },
+  );
+
+  if (result.modifiedCount !== 1) {
+    return { status: "payment-not-pending" as const };
+  }
+
+  return {
+    status: "failed" as const,
+    paymentId: payment._id,
+    bookingId: payment.bookingId,
+  };
+};
+
+// Cancel Payment
+const cancelPayment = async (input: CancelPaymentInput) => {
+  const { transactionId } = input;
+
+  // 1. Find payment using transaction ID
+  const payment = await paymentsCollection.findOne({
+    providerTransactionId: transactionId,
+    provider: "SSLCOMMERZ",
+  });
+
+  if (!payment) {
+    return { status: "payment-not-found" as const };
+  }
+
+  // 2. Check current payment status
+  if (payment.status !== "PENDING") {
+    return { status: "payment-not-pending" as const };
+  }
+
+  // 3. Update payment status to CANCELLED
+  const now = new Date();
+
+  const result = await paymentsCollection.updateOne(
+    {
+      _id: payment._id,
+      status: "PENDING",
+    },
+    {
+      $set: {
+        status: "CANCELLED",
+        updatedAt: now,
+      },
+    },
+  );
+
+  if (result.modifiedCount !== 1) {
+    return { status: "payment-not-pending" as const };
+  }
+
+  return {
+    status: "cancelled" as const,
+    paymentId: payment._id,
+    bookingId: payment.bookingId,
+  };
+};
+
 
 const loadAllPayments = async () => {
   return paymentsCollection.find().toArray();
@@ -390,5 +490,7 @@ const loadAllPayments = async () => {
 export default {
   startPayment,
   verifyPayment,
+  failPayment,
+  cancelPayment,
   loadAllPayments,
 };

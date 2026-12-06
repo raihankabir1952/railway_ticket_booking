@@ -167,6 +167,94 @@ const successCallback = async (req: Request, res: Response) => {
   }
 };
 
+//fail payment 
+const failCallback = async (req: Request, res: Response) => {
+  try {
+    const { tran_id } = req.body;
+
+    if (typeof tran_id !== "string" || !tran_id) {
+      return res.status(400).send({
+        message: "Missing transaction ID.",
+      });
+    }
+
+    const result = await paymentService.failPayment({
+      transactionId: tran_id,
+    });
+
+    switch (result.status) {
+      case "failed":
+        return res.status(200).send({
+          message: "Payment failed.",
+          data: {
+            paymentId: result.paymentId,
+            bookingId: result.bookingId,
+          },
+        });
+
+      case "payment-not-found":
+        return res.status(404).send({
+          message: "Payment not found.",
+        });
+
+      case "payment-not-pending":
+        return res.status(409).send({
+          message: "Payment is no longer pending.",
+        });
+    }
+  } catch (error) {
+    console.error("Payment failure callback error:", error);
+
+    return res.status(500).send({
+      message: "Failed to process payment failure.",
+    });
+  }
+};
+
+// Cancel Callback
+const cancelCallback = async (req: Request, res: Response) => {
+  try {
+    const { tran_id } = req.body;
+
+    if (typeof tran_id !== "string" || !tran_id) {
+      return res.status(400).send({
+        message: "Missing transaction ID.",
+      });
+    }
+
+    const result = await paymentService.cancelPayment({
+      transactionId: tran_id,
+    });
+
+    switch (result.status) {
+      case "cancelled":
+        return res.status(200).send({
+          message: "Payment cancelled successfully.",
+          data: {
+            paymentId: result.paymentId,
+            bookingId: result.bookingId,
+          },
+        });
+
+      case "payment-not-found":
+        return res.status(404).send({
+          message: "Payment not found.",
+        });
+
+      case "payment-not-pending":
+        return res.status(409).send({
+          message: "Payment is no longer pending.",
+        });
+    }
+  } catch (error) {
+    console.error("Payment cancellation callback error:", error);
+
+    return res.status(500).send({
+      message: "Failed to process payment cancellation.",
+    });
+  }
+};
+
 const getAllPayments = async (req: Request, res: Response) => {
   try {
     const payments = await paymentService.loadAllPayments();
@@ -186,5 +274,7 @@ const getAllPayments = async (req: Request, res: Response) => {
 export default {
   startPayment,
   successCallback,
+  failCallback,
+  cancelCallback,
   getAllPayments,
 };
