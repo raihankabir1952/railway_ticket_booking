@@ -1,3 +1,4 @@
+
 "use client"
 
 import Link from "next/link"
@@ -7,6 +8,7 @@ import {
   ClipboardList,
   LayoutDashboard,
   LogOut,
+  MapPinPlus,
   Plus,
   TrainFront,
   UserRound,
@@ -47,6 +49,11 @@ const navigationSections = [
         label: "Add Train",
         href: "/dashboard/operator/trains/add",
         icon: Plus,
+      },
+      {
+        label: "Station Requests",
+        href: "/dashboard/operator/station-requests",
+        icon: MapPinPlus,
       },
       {
         label: "Schedules",
@@ -102,15 +109,21 @@ function SidebarContents({ onNavigate, onLogout }: SidebarContentsProps) {
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#35C77A] text-[#142B45]">
           <TrainFront aria-hidden="true" size={21} strokeWidth={2.2} />
         </span>
+
         <div className="min-w-0">
           <p className="truncate text-lg font-bold tracking-tight">
             Rail<span className="text-[#35C77A]">Way</span>
           </p>
-          <p className="text-xs text-[#DCE6F0]/65">Operator workspace</p>
+          <p className="text-xs text-[#DCE6F0]/65">
+            Operator workspace
+          </p>
         </div>
       </div>
 
-      <nav aria-label="Operator navigation" className="flex-1 overflow-y-auto px-3 py-6">
+      <nav
+        aria-label="Operator navigation"
+        className="flex-1 overflow-y-auto px-3 py-6"
+      >
         {navigationSections.map(({ label, items }, index) => (
           <section
             key={label}
@@ -120,6 +133,7 @@ function SidebarContents({ onNavigate, onLogout }: SidebarContentsProps) {
             <h2 className="mb-2 px-3 text-xs font-semibold text-[#DCE6F0]/55">
               {label}
             </h2>
+
             <ul className="space-y-1">
               {items.map(({ label: itemLabel, href, icon: Icon }) => {
                 const isActive = isNavigationItemActive(href, pathname)
@@ -192,6 +206,7 @@ export default function OperatorSidebar({
             <SheetHeader className="sr-only">
               <SheetTitle>Operator navigation</SheetTitle>
             </SheetHeader>
+
             <SidebarContents
               onNavigate={() => onMobileOpenChange(false)}
               onLogout={onLogout}

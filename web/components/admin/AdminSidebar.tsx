@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LogOut,
   MapPin,
+  MapPinPlus,
   TrainFront,
   UsersRound,
 } from "lucide-react"
@@ -46,6 +47,11 @@ const navigationSections = [
         label: "Manage Stations",
         href: "/dashboard/admin/stations",
         icon: MapPin,
+      },
+      {
+        label: "Station Requests",
+        href: "/dashboard/admin/station-requests",
+        icon: MapPinPlus,
       },
     ],
   },

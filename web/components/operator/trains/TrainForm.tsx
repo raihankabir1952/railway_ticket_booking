@@ -1,15 +1,24 @@
+
 "use client"
 
 import {
+  useEffect,
   useState,
   type FormEvent,
   type InputHTMLAttributes,
   type ReactNode,
 } from "react"
 import Link from "next/link"
-import { Banknote, Clock3, LoaderCircle, TrainFront } from "lucide-react"
+import {
+  Banknote,
+  Clock3,
+  LoaderCircle,
+  TrainFront,
+} from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { getTrainSearchStations } from "@/lib/api/stations"
+import type { TrainSearchStation } from "@/types/station"
 import type { TrainWriteInput } from "@/types/train"
 import { toast } from "sonner"
 
@@ -32,7 +41,9 @@ interface TrainFormProps {
   onSuccess?: () => void
 }
 
-type TrainFormErrors = Partial<Record<keyof TrainFormValues, string>>
+type TrainFormErrors = Partial<
+  Record<keyof TrainFormValues, string>
+>
 
 const emptyValues: TrainFormValues = {
   name: "",
@@ -47,30 +58,52 @@ const emptyValues: TrainFormValues = {
 
 function getFareAmountMinor(fare: string): number | null {
   const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(fare.trim())
+
   if (!match) return null
 
   const wholeAmount = Number(match[1])
-  const fractionalAmount = Number((match[2] ?? "").padEnd(2, "0"))
+  const fractionalAmount = Number(
+    (match[2] ?? "").padEnd(2, "0"),
+  )
+
   const amountMinor = wholeAmount * 100 + fractionalAmount
 
-  return Number.isSafeInteger(amountMinor) ? amountMinor : null
+  return Number.isSafeInteger(amountMinor)
+    ? amountMinor
+    : null
 }
 
-function validateTrain(values: TrainFormValues): TrainFormErrors {
+function validateTrain(
+  values: TrainFormValues,
+): TrainFormErrors {
   const errors: TrainFormErrors = {}
 
-  if (!values.name.trim()) errors.name = "Train name is required."
-  if (!values.number.trim()) errors.number = "Train number is required."
-  if (!values.origin.trim()) errors.origin = "Origin station is required."
+  if (!values.name.trim()) {
+    errors.name = "Train name is required."
+  }
+
+  if (!values.number.trim()) {
+    errors.number = "Train number is required."
+  }
+
+  if (!values.origin.trim()) {
+    errors.origin = "Origin station is required."
+  }
+
   if (!values.destination.trim()) {
     errors.destination = "Destination station is required."
   }
+
   if (!values.departureTime) {
     errors.departureTime = "Departure time is required."
   }
-  if (!values.arrivalTime) errors.arrivalTime = "Arrival time is required."
+
+  if (!values.arrivalTime) {
+    errors.arrivalTime = "Arrival time is required."
+  }
 
   const amountMinor = getFareAmountMinor(values.fare)
+
   if (!values.fare.trim()) {
     errors.fare = "Ticket fare is required."
   } else if (amountMinor === null || amountMinor <= 0) {
@@ -92,7 +125,8 @@ function validateTrain(values: TrainFormValues): TrainFormErrors {
     values.origin.trim().toLowerCase() ===
       values.destination.trim().toLowerCase()
   ) {
-    errors.destination = "Origin and destination must be different."
+    errors.destination =
+      "Origin and destination must be different."
   }
 
   return errors
@@ -127,12 +161,14 @@ function TrainFormField({
           *
         </span>
       </label>
+
       <div className="flex">
         {prefix && (
           <span className="inline-flex h-11 shrink-0 items-center rounded-l-lg border border-r-0 border-[#344563] bg-[#203250] px-3 text-sm font-medium text-[#B9C7DD]">
             {prefix}
           </span>
         )}
+
         <input
           id={id}
           name={id}
@@ -144,6 +180,91 @@ function TrainFormField({
           {...inputProps}
         />
       </div>
+
+      {error && (
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className="mt-1.5 text-sm text-rose-300"
+        >
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+interface TrainStationSelectProps {
+  id: "origin" | "destination"
+  label: string
+  value: string
+  stations: TrainSearchStation[]
+  error?: string
+  isLoading: boolean
+  onChange: (value: string) => void
+}
+
+function TrainStationSelect({
+  id,
+  label,
+  value,
+  stations,
+  error,
+  isLoading,
+  onChange,
+}: TrainStationSelectProps) {
+  // Keep the existing value visible when editing a train
+  // whose station is no longer active.
+  const availableStations = value &&
+    !stations.some(
+      (station) =>
+        station.name.toLowerCase() === value.toLowerCase(),
+    )
+    ? [{ name: value }, ...stations]
+    : stations
+
+  return (
+    <div className="min-w-0">
+      <label
+        htmlFor={id}
+        className="mb-2 block text-sm font-semibold text-[#E8EEF8]"
+      >
+        {label}{" "}
+        <span aria-hidden="true" className="text-rose-600">
+          *
+        </span>
+      </label>
+
+      <select
+        id={id}
+        name={id}
+        value={value}
+        disabled={isLoading || availableStations.length === 0}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : undefined}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-11 w-full min-w-0 rounded-lg border border-[#344563] bg-[#0F1B33] px-3 text-sm text-[#EEF3FC] shadow-sm outline-none transition focus:border-[#35C77A] focus:ring-4 focus:ring-[#35C77A]/15 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-rose-400"
+      >
+        <option value="" className="bg-[#14213B] text-[#A9B7CF]">
+          {isLoading
+            ? "Loading stations..."
+            : availableStations.length === 0
+              ? "No stations available"
+              : "Select a station"}
+        </option>
+
+        {availableStations.map((station) => (
+          <option
+            key={`${station.name}-${station.code ?? ""}`}
+            value={station.name}
+            className="bg-[#14213B] text-[#EEF3FC]"
+          >
+            {station.name}
+            {station.code ? ` (${station.code})` : ""}
+          </option>
+        ))}
+      </select>
+
       {error && (
         <p
           id={`${id}-error`}
@@ -176,12 +297,20 @@ function FormSection({
         <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-[#35C77A]/20 bg-[#35C77A]/10 text-[#35C77A]">
           <Icon aria-hidden="true" size={19} />
         </span>
+
         <div>
-          <h2 className="font-semibold text-[#EEF3FC]">{title}</h2>
-          <p className="mt-1 text-sm leading-5 text-[#A9B7CF]">{description}</p>
+          <h2 className="font-semibold text-[#EEF3FC]">
+            {title}
+          </h2>
+          <p className="mt-1 text-sm leading-5 text-[#A9B7CF]">
+            {description}
+          </p>
         </div>
       </header>
-      <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">{children}</div>
+
+      <div className="grid gap-x-5 gap-y-5 sm:grid-cols-2">
+        {children}
+      </div>
     </section>
   )
 }
@@ -194,32 +323,90 @@ export default function TrainForm({
   onSuccess,
 }: TrainFormProps) {
   const [values, setValues] = useState(initialValues)
-  const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false)
+
+  const [stations, setStations] = useState<TrainSearchStation[]>([])
+  const [isLoadingStations, setIsLoadingStations] = useState(true)
+  const [stationLoadError, setStationLoadError] = useState("")
+
+  const [hasAttemptedSubmit, setHasAttemptedSubmit] =
+    useState(false)
+
   const [submitMessage, setSubmitMessage] = useState("")
   const [isSubmitError, setIsSubmitError] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const errors = hasAttemptedSubmit ? validateTrain(values) : {}
+
+  const errors = hasAttemptedSubmit
+    ? validateTrain(values)
+    : {}
+
   const isEditing = mode === "edit"
 
-  function updateField(field: keyof TrainFormValues, value: string) {
-    setValues((currentValues) => ({ ...currentValues, [field]: value }))
+  useEffect(() => {
+    const controller = new AbortController()
+
+    getTrainSearchStations(controller.signal)
+      .then((data) => {
+        setStations(data)
+        setStationLoadError("")
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return
+
+        setStationLoadError(
+          error instanceof Error
+            ? error.message
+            : "Could not load stations.",
+        )
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLoadingStations(false)
+        }
+      })
+
+    return () => controller.abort()
+  }, [])
+
+  function updateField(
+    field: keyof TrainFormValues,
+    value: string,
+  ) {
+    setValues((currentValues) => ({
+      ...currentValues,
+      [field]: value,
+    }))
+
     setSubmitMessage("")
     setIsSubmitError(false)
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(
+    event: FormEvent<HTMLFormElement>,
+  ) {
     event.preventDefault()
+
     if (isSubmitting) return
 
     setHasAttemptedSubmit(true)
     setSubmitMessage("")
 
-    if (Object.keys(validateTrain(values)).length > 0) return
+    if (Object.keys(validateTrain(values)).length > 0) {
+      return
+    }
+
+    if (isLoadingStations || stationLoadError || stations.length === 0) {
+      toast.error("Please make sure stations are loaded before continuing.")
+      return
+    }
 
     const amountMinor = getFareAmountMinor(values.fare)
-    if (amountMinor === null || amountMinor <= 0) return
+
+    if (amountMinor === null || amountMinor <= 0) {
+      return
+    }
 
     setIsSubmitting(true)
+
     try {
       await onSubmit({
         name: values.name.trim(),
@@ -234,9 +421,11 @@ export default function TrainForm({
           currency: "BDT",
         },
       })
+
       const message = isEditing
         ? "Train updated successfully."
         : "Train created successfully."
+
       setSubmitMessage(message)
       toast.success(message)
       onSuccess?.()
@@ -245,6 +434,7 @@ export default function TrainForm({
         error instanceof Error
           ? error.message
           : `Could not ${isEditing ? "update" : "create"} the train.`
+
       setSubmitMessage(message)
       setIsSubmitError(true)
       toast.error(message)
@@ -260,6 +450,7 @@ export default function TrainForm({
           <h1 className="text-2xl font-semibold tracking-tight text-[#EEF3FC] sm:text-3xl">
             {isEditing ? "Edit Train" : "Add New Train"}
           </h1>
+
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#A9B7CF]">
             {isEditing
               ? "Update the train, route, schedule, fare, and seat capacity."
@@ -267,7 +458,11 @@ export default function TrainForm({
           </p>
         </header>
 
-        <form noValidate onSubmit={handleSubmit} className="space-y-5">
+        <form
+          noValidate
+          onSubmit={handleSubmit}
+          className="space-y-5"
+        >
           <FormSection
             title="Train Information"
             description="Set the train name, number, and route."
@@ -281,8 +476,11 @@ export default function TrainForm({
               required
               value={values.name}
               error={errors.name}
-              onChange={(event) => updateField("name", event.target.value)}
+              onChange={(event) =>
+                updateField("name", event.target.value)
+              }
             />
+
             <TrainFormField
               id="number"
               label="Train Number"
@@ -291,30 +489,50 @@ export default function TrainForm({
               required
               value={values.number}
               error={errors.number}
-              onChange={(event) => updateField("number", event.target.value)}
-            />
-            <TrainFormField
-              id="origin"
-              label="Origin Station"
-              placeholder="Enter origin station"
-              autoComplete="off"
-              required
-              value={values.origin}
-              error={errors.origin}
-              onChange={(event) => updateField("origin", event.target.value)}
-            />
-            <TrainFormField
-              id="destination"
-              label="Destination Station"
-              placeholder="Enter destination station"
-              autoComplete="off"
-              required
-              value={values.destination}
-              error={errors.destination}
               onChange={(event) =>
-                updateField("destination", event.target.value)
+                updateField("number", event.target.value)
               }
             />
+
+            <TrainStationSelect
+              id="origin"
+              label="Origin Station"
+              value={values.origin}
+              stations={stations}
+              error={errors.origin}
+              isLoading={isLoadingStations}
+              onChange={(value) => updateField("origin", value)}
+            />
+
+            <TrainStationSelect
+              id="destination"
+              label="Destination Station"
+              value={values.destination}
+              stations={stations}
+              error={errors.destination}
+              isLoading={isLoadingStations}
+              onChange={(value) =>
+                updateField("destination", value)
+              }
+            />
+
+            {stationLoadError && (
+              <div
+                role="alert"
+                className="sm:col-span-2 rounded-lg border border-rose-400/30 bg-rose-950/30 p-3 text-sm text-rose-200"
+              >
+                Could not load stations: {stationLoadError}
+              </div>
+            )}
+
+            {!isLoadingStations &&
+              !stationLoadError &&
+              stations.length === 0 && (
+                <p className="sm:col-span-2 rounded-lg border border-amber-400/30 bg-amber-950/20 p-3 text-sm text-amber-200">
+                  No active stations found. Please contact the
+                  administrator to add stations before creating a train.
+                </p>
+              )}
           </FormSection>
 
           <FormSection
@@ -333,6 +551,7 @@ export default function TrainForm({
                 updateField("departureTime", event.target.value)
               }
             />
+
             <TrainFormField
               id="arrivalTime"
               label="Arrival Time"
@@ -363,8 +582,11 @@ export default function TrainForm({
               required
               value={values.fare}
               error={errors.fare}
-              onChange={(event) => updateField("fare", event.target.value)}
+              onChange={(event) =>
+                updateField("fare", event.target.value)
+              }
             />
+
             <TrainFormField
               id="capacity"
               label="Seat Capacity"
@@ -374,7 +596,9 @@ export default function TrainForm({
               required
               value={values.capacity}
               error={errors.capacity}
-              onChange={(event) => updateField("capacity", event.target.value)}
+              onChange={(event) =>
+                updateField("capacity", event.target.value)
+              }
             />
           </FormSection>
 
@@ -398,9 +622,15 @@ export default function TrainForm({
             >
               Cancel
             </Link>
+
             <Button
               type="submit"
-              disabled={isSubmitting}
+              disabled={
+                isSubmitting ||
+                isLoadingStations ||
+                Boolean(stationLoadError) ||
+                stations.length === 0
+              }
               className="h-10 rounded-lg bg-[#35C77A] px-4 font-semibold text-[#0B1730] hover:bg-[#58D88F]"
             >
               {isSubmitting && (
@@ -409,6 +639,7 @@ export default function TrainForm({
                   className="animate-spin motion-reduce:animate-none"
                 />
               )}
+
               {isSubmitting
                 ? isEditing
                   ? "Updating…"
