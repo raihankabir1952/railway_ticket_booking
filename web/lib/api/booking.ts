@@ -140,3 +140,114 @@ export async function initiatePayment(
 
   return payload.data.gatewayPageURL;
 }
+interface OperatorBookingCountResponse {
+  message: string;
+  data: {
+    totalBookings: number;
+  };
+}
+
+export async function getOperatorBookingCount(
+  signal?: AbortSignal,
+): Promise<number> {
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/bookings/operator/count`,
+    {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      signal,
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await getApiError(response));
+  }
+
+  const payload: OperatorBookingCountResponse = await response.json();
+
+  return payload.data.totalBookings;
+}
+
+export interface OperatorBookingSummary {
+  totalBookings: number;
+  confirmedBookings: number;
+  pendingPayments: number;
+  totalRevenueMinor: number;
+}
+
+export async function getOperatorBookingSummary(
+  signal?: AbortSignal,
+): Promise<OperatorBookingSummary> {
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/payments/operator/booking-summary`,
+    {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      signal,
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await getApiError(response));
+  }
+
+  const payload: {
+    message: string;
+    data: OperatorBookingSummary;
+  } = await response.json();
+
+  return payload.data;
+}
+
+export interface OperatorBooking {
+  id: string;
+  passengerId: string;
+  passengerName: string;
+  trainName: string;
+  trainNumber: string;
+  fromStation: string;
+  toStation: string;
+  journeyDate: string;
+  quantity: number;
+  totalFareMinor: number;
+  bookingStatus:
+  | "PENDING_PAYMENT"
+  | "CONFIRMED"
+  | "CANCELLED"
+  | "EXPIRED";
+  paymentStatus:
+  | "PENDING"
+  | "SUCCEEDED"
+  | "FAILED"
+  | "CANCELLED"
+  | "EXPIRED"
+  | "NOT_INITIATED";
+  createdAt: string;
+}
+
+export async function getOperatorBookings(
+  signal?: AbortSignal,
+): Promise<OperatorBooking[]> {
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/bookings/operator`,
+    {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      signal,
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await getApiError(response));
+  }
+
+  const payload: {
+    message: string;
+    data: OperatorBooking[];
+  } = await response.json();
+
+  return payload.data;
+}

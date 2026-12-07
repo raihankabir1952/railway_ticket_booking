@@ -74,6 +74,86 @@ const createBooking = async (req: Request, res: Response) => {
     }
 };
 
+const getOperatorBookingCount = async (
+    req: Request,
+    res: Response,
+) => {
+    try {
+        const session = await auth.api.getSession({
+            headers: fromNodeHeaders(req.headers),
+        });
+
+        if (!session?.user?.id) {
+            return res.status(401).send({
+                message: "Authentication required.",
+            });
+        }
+
+        if (session.user.role !== "OPERATOR") {
+            return res.status(403).send({
+                message: "Operator access required.",
+            });
+        }
+
+        const count = await bookingService.getOperatorBookingCount(
+            session.user.id,
+        );
+
+        return res.status(200).send({
+            message: "Operator booking count retrieved successfully.",
+            data: {
+                totalBookings: count,
+            },
+        });
+    } catch (error) {
+        console.error("Get operator booking count error:", error);
+
+        return res.status(500).send({
+            message: "Failed to retrieve booking count.",
+        });
+    }
+};
+
+const getOperatorBookings = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const session = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers),
+    });
+
+    if (!session?.user?.id) {
+      return res.status(401).send({
+        message: "Please login first.",
+      });
+    }
+
+    if (session.user.role !== "OPERATOR") {
+      return res.status(403).send({
+        message: "Operator access required.",
+      });
+    }
+
+    const bookings = await bookingService.getOperatorBookings(
+      session.user.id,
+    );
+
+    return res.status(200).send({
+      message: "Operator bookings retrieved successfully.",
+      data: bookings,
+    });
+  } catch (error) {
+    console.error("Get operator bookings error:", error);
+
+    return res.status(500).send({
+      message: "Failed to retrieve operator bookings.",
+    });
+  }
+};
+
 export default {
     createBooking,
+    getOperatorBookingCount,
+    getOperatorBookings,
 };

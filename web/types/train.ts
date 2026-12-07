@@ -15,6 +15,7 @@ export interface Train {
   operatorId: string
   createdAt: string
   updatedAt: string
+  status: "ACTIVE" | "INACTIVE"
 }
 
 export interface TrainWriteInput {

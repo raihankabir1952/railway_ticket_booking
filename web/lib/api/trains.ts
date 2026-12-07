@@ -17,6 +17,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isTrain(value: unknown): value is Train {
+
   return (
     isRecord(value) &&
     typeof value.id === "string" &&
@@ -30,10 +31,13 @@ function isTrain(value: unknown): value is Train {
     typeof value.fare.amountMinor === "number" &&
     value.fare.currency === "BDT" &&
     typeof value.capacity === "number" &&
+    typeof value.status === "string" &&
+    (value.status === "ACTIVE" || value.status === "INACTIVE") &&
     typeof value.remainingSeats === "number" &&
     typeof value.operatorId === "string" &&
     typeof value.createdAt === "string" &&
     typeof value.updatedAt === "string"
+
   )
 }
 

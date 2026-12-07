@@ -23,6 +23,7 @@ function toTrainDetail(train: Train) {
     arrivalTime: train.arrivalTime,
     fare: train.fare,
     capacity: train.capacity,
+    status: train.status,
     remainingSeats: train.capacity - train.confirmedCount,
     createdAt: train.createdAt,
     updatedAt: train.updatedAt,

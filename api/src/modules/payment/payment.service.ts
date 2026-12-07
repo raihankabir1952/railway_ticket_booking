@@ -3,6 +3,7 @@ import { ObjectId, Long } from "mongodb";
 import { randomBytes } from "node:crypto";
 import SSLCommerzPayment from "sslcommerz-lts";
 import { client } from "../../config/db.ts"
+import { trainCollection } from "../train/train.model.ts";
 
 import { bookingCollection } from "../booking/booking.model.ts";
 import {
@@ -500,6 +501,60 @@ const cancelPayment = async (input: CancelPaymentInput) => {
 const loadAllPayments = async () => {
   return paymentsCollection.find().toArray();
 };
+const getOperatorBookingSummary = async (operatorId: string) => {
+  // Find operator's trains
+  const trains = await trainCollection
+    .find({ operatorId }, { projection: { _id: 1 } })
+    .toArray();
+
+  const trainIds = trains.map((train) => train._id);
+
+  if (trainIds.length === 0) {
+    return {
+      totalBookings: 0,
+      confirmedBookings: 0,
+      pendingPayments: 0,
+      totalRevenueMinor: 0,
+    };
+  }
+
+  // Find bookings of operator's trains
+  const bookings = await bookingCollection
+    .find({ trainId: { $in: trainIds } })
+    .toArray();
+
+  const confirmedBookings = bookings.filter(
+    (booking) => booking.status === "CONFIRMED",
+  );
+
+  const pendingPayments = await paymentsCollection.countDocuments({
+    bookingId: { $in: bookings.map((booking) => booking._id) },
+    status: "PENDING",
+  });
+
+  // Calculate successful payment revenue
+  const successfulPayments = await paymentsCollection
+    .find({
+      bookingId: {
+        $in: confirmedBookings.map((booking) => booking._id),
+      },
+      status: "SUCCEEDED",
+    })
+    .toArray();
+
+  const totalRevenueMinor = successfulPayments.reduce(
+    (total, payment) =>
+      total + Number(payment.amount.amountMinor),
+    0,
+  );
+
+  return {
+    totalBookings: bookings.length,
+    confirmedBookings: confirmedBookings.length,
+    pendingPayments,
+    totalRevenueMinor,
+  };
+};
 
 export default {
   startPayment,
@@ -507,4 +562,5 @@ export default {
   failPayment,
   cancelPayment,
   loadAllPayments,
+  getOperatorBookingSummary,
 };

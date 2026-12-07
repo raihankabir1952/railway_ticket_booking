@@ -263,7 +263,45 @@ const cancelCallback = async (req: Request, res: Response) => {
     });
   }
 };
+//operator bookinf
+const getOperatorBookingSummary = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const session = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers),
+    });
 
+    if (!session?.user?.id) {
+      return res.status(401).send({
+        message: "Please login first.",
+      });
+    }
+
+    if (session.user.role !== "OPERATOR") {
+      return res.status(403).send({
+        message: "Operator access required.",
+      });
+    }
+
+    const summary = await paymentService.getOperatorBookingSummary(
+      session.user.id,
+    );
+
+    return res.status(200).send({
+      message: "Operator booking summary retrieved successfully.",
+      data: summary,
+    });
+  } catch (error) {
+    console.error("Operator booking summary error:", error);
+
+    return res.status(500).send({
+      message: "Failed to load booking summary.",
+    });
+  }
+};
+//get all payment
 const getAllPayments = async (req: Request, res: Response) => {
   try {
     const payments = await paymentService.loadAllPayments();
@@ -286,4 +324,5 @@ export default {
   failCallback,
   cancelCallback,
   getAllPayments,
+  getOperatorBookingSummary,
 };

@@ -3,6 +3,8 @@ import { ObjectId } from "mongodb";
 import { client } from "../../config/db.ts";
 import { trainCollection } from "../train/train.model.ts";
 import { stationCollection } from "../station/station.model.ts";
+import { userCollection } from "../users/user.model.ts";
+import { paymentsCollection } from "../payment/payment.model.ts";
 import {
     bookingCollection,
     bookingLocksCollection,
@@ -309,7 +311,131 @@ const expirePendingBookings = async () => {
     return result.modifiedCount;
 };
 
+// Get total bookings for an operator's trains
+const getOperatorBookingCount = async (
+    operatorId: string,
+): Promise<number> => {
+    const trains = await trainCollection
+        .find(
+            { operatorId },
+            { projection: { _id: 1 } },
+        )
+        .toArray();
+
+    const trainIds = trains.map((train) => train._id);
+
+    if (trainIds.length === 0) {
+        return 0;
+    }
+
+    return bookingCollection.countDocuments({
+        trainId: { $in: trainIds },
+    });
+};
+
+// Get all bookings for an operator's trains
+const getOperatorBookings = async (operatorId: string) => {
+  // 1. Find operator's trains
+  const trains = await trainCollection
+    .find({ operatorId })
+    .toArray();
+
+  const trainIds = trains.map((train) => train._id);
+
+  if (trainIds.length === 0) {
+    return [];
+  }
+
+  // 2. Find bookings
+  const bookings = await bookingCollection
+    .find({ trainId: { $in: trainIds } })
+    .sort({ createdAt: -1 })
+    .toArray();
+
+  if (bookings.length === 0) {
+    return [];
+  }
+
+  // 3. Find passengers
+  const passengerIds = [
+    ...new Set(bookings.map((booking) => booking.passengerId)),
+  ]
+    .filter((id) => ObjectId.isValid(id))
+    .map((id) => new ObjectId(id));
+
+  const passengers = await userCollection
+    .find({ _id: { $in: passengerIds } })
+    .toArray();
+
+  // 4. Find payments
+  const bookingIds = bookings.map((booking) => booking._id);
+
+  const payments = await paymentsCollection
+    .find({ bookingId: { $in: bookingIds } })
+    .sort({ createdAt: -1 })
+    .toArray();
+
+  // 5. Create lookup maps
+  const passengerMap = new Map(
+    passengers.map((passenger) => [
+      passenger._id.toString(),
+      passenger.name,
+    ]),
+  );
+
+  const trainMap = new Map(
+    trains.map((train) => [
+      train._id,
+      {
+        name: train.name,
+        number: train.number,
+      },
+    ]),
+  );
+
+  const paymentMap = new Map<string, (typeof payments)[number]>();
+
+  payments.forEach((payment) => {
+    const bookingId = payment.bookingId.toString();
+
+    if (!paymentMap.has(bookingId)) {
+      paymentMap.set(bookingId, payment);
+    }
+  });
+
+  // 6. Return booking details
+  return bookings.map((booking) => {
+    const train = trainMap.get(booking.trainId);
+    const payment = paymentMap.get(booking._id.toString());
+
+    return {
+      id: booking._id.toString(),
+      passengerId: booking.passengerId,
+      passengerName:
+        passengerMap.get(booking.passengerId) ?? "Unknown Passenger",
+
+      trainName: train?.name ?? "Unknown Train",
+      trainNumber: train?.number ?? "N/A",
+
+      fromStation: booking.fromStationName,
+      toStation: booking.toStationName,
+
+      journeyDate: booking.journeyDate,
+      quantity: booking.quantity,
+
+      totalFareMinor: booking.totalFareMinor,
+
+      bookingStatus: booking.status,
+      paymentStatus: payment?.status ?? "NOT_INITIATED",
+
+      createdAt: booking.createdAt,
+    };
+  });
+};
+
 export default {
     createBooking,
     expirePendingBookings,
+    getOperatorBookingCount,
+    getOperatorBookings,
 };
