@@ -11,6 +11,16 @@ interface CreateBookingInput {
   quantity: number;
 }
 
+interface AvailabilityResponse {
+  status: "success";
+  capacity: number;
+  bookedSeats: number;
+  availableSeats: number;
+  journeyDate: string;
+  fromStation: string;
+  toStation: string;
+}
+
 interface ApiResponse {
   message?: string;
   data?: {
@@ -32,6 +42,45 @@ async function getApiError(response: Response): Promise<string> {
   } catch {
     return `Request failed with status ${response.status}.`;
   }
+}
+
+export async function getAvailability(
+  input: {
+    trainId: string;
+    fromStation: string;
+    toStation: string;
+    journeyDate: string;
+  },
+  signal?: AbortSignal,
+): Promise<AvailabilityResponse> {
+  const params = new URLSearchParams({
+    trainId: input.trainId,
+    fromStation: input.fromStation,
+    toStation: input.toStation,
+    journeyDate: input.journeyDate,
+  });
+
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/availability?${params.toString()}`,
+    {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      signal,
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await getApiError(response));
+  }
+
+  const payload: AvailabilityResponse = await response.json();
+
+  if (payload.status !== "success") {
+    throw new Error("Invalid availability response.");
+  }
+
+  return payload;
 }
 
 export async function createBooking(

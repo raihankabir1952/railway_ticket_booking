@@ -4,9 +4,18 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { ArrowLeft, LoaderCircle, MapPin, TrainFront } from "lucide-react"
+import {
+  ArrowLeft,
+  LoaderCircle,
+  MapPin,
+  TrainFront,
+} from "lucide-react"
 import { toast } from "sonner"
-import { getPublicTrainDetails, TrainApiError } from "@/lib/api/trains"
+import {
+  getPublicTrainDetails,
+  TrainApiError,
+} from "@/lib/api/trains"
+import { getAvailability } from "@/lib/api/booking"
 import type { PublicTrainDetails as PublicTrain } from "@/types/train"
 
 function formatTime(value: string | null | undefined): string {
@@ -82,6 +91,13 @@ export default function PublicTrainDetails({
     notFound?: boolean
   }>()
 
+  const [availability, setAvailability] = useState<
+    Awaited<ReturnType<typeof getAvailability>> | null
+  >(null)
+
+  const [isLoadingAvailability, setIsLoadingAvailability] = useState(false)
+  const [availabilityError, setAvailabilityError] = useState("")
+
   const isLoading = result?.trainId !== trainId
   const train = result?.trainId === trainId ? result.train : undefined
 
@@ -91,6 +107,7 @@ export default function PublicTrainDetails({
   const isNotFound =
     result?.trainId === trainId && result.notFound === true
 
+  // Load train details
   useEffect(() => {
     const controller = new AbortController()
 
@@ -115,6 +132,67 @@ export default function PublicTrainDetails({
 
     return () => controller.abort()
   }, [trainId])
+
+  // Load live seat availability
+  useEffect(() => {
+    if (!from || !to || !date) {
+      setAvailability(null)
+      setAvailabilityError("")
+      setIsLoadingAvailability(false)
+      return
+    }
+
+    const controller = new AbortController()
+    let isFirstLoad = true
+
+    setAvailability(null)
+    setAvailabilityError("")
+    setIsLoadingAvailability(true)
+
+    const loadAvailability = async () => {
+      try {
+        if (isFirstLoad) {
+          setIsLoadingAvailability(true)
+        }
+
+        const data = await getAvailability(
+          {
+            trainId,
+            fromStation: from,
+            toStation: to,
+            journeyDate: date,
+          },
+          controller.signal,
+        )
+
+        setAvailability(data)
+        setAvailabilityError("")
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") {
+          return
+        }
+
+        setAvailability(null)
+        setAvailabilityError(
+          error instanceof Error
+            ? error.message
+            : "Could not load seat availability.",
+        )
+      } finally {
+        isFirstLoad = false
+        setIsLoadingAvailability(false)
+      }
+    }
+
+    loadAvailability()
+
+    const intervalId = setInterval(loadAvailability, 15000)
+
+    return () => {
+      controller.abort()
+      clearInterval(intervalId)
+    }
+  }, [trainId, from, to, date])
 
   if (isLoading) {
     return (
@@ -327,17 +405,21 @@ export default function PublicTrainDetails({
               <DetailRow
                 label="Available seats"
                 value={
-                  typeof train.remainingSeats === "number"
-                    ? String(train.remainingSeats)
-                    : "Not available"
+                  isLoadingAvailability
+                    ? "Loading..."
+                    : availability
+                      ? String(availability.availableSeats)
+                      : availabilityError
+                        ? "Unavailable"
+                        : "Select a journey"
                 }
               />
 
               <DetailRow
-                label="Confirmed seats"
+                label="Booked seats"
                 value={
-                  typeof train.confirmedCount === "number"
-                    ? String(train.confirmedCount)
+                  availability
+                    ? String(availability.bookedSeats)
                     : "Not available"
                 }
               />
@@ -349,6 +431,12 @@ export default function PublicTrainDetails({
                 value={formatDate(train.updatedAt)}
               />
             </dl>
+
+            {availabilityError && (
+              <p className="mt-3 text-xs leading-5 text-rose-600">
+                {availabilityError}
+              </p>
+            )}
 
             {from && to && date && (
               <Link

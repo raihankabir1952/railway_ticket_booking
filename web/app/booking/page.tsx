@@ -14,12 +14,14 @@ import {
   ArrowRight,
   ShieldCheck,
   LoaderCircle,
+  RefreshCw,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
   createBooking,
   initiatePayment,
+  getAvailability,
 } from "@/lib/api/booking"
 
 import {
@@ -60,6 +62,15 @@ export default function BookingPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [quantity, setQuantity] = useState(1)
   const [isProcessing, setIsProcessing] = useState(false)
+
+  const [availability, setAvailability] = useState<
+    Awaited<ReturnType<typeof getAvailability>> | null
+  >(null)
+
+  const [isLoadingAvailability, setIsLoadingAvailability] =
+    useState(false)
+
+  const [availabilityError, setAvailabilityError] = useState("")
 
   // Load train information
   useEffect(() => {
@@ -103,6 +114,92 @@ export default function BookingPage() {
 
     return () => controller.abort()
   }, [trainId])
+
+  // Load and refresh live seat availability
+  useEffect(() => {
+    if (!train || !trainId || !from || !to || !date) {
+      setAvailability(null)
+      setIsLoadingAvailability(false)
+      return
+    }
+
+    const fromIndex = train.route.findIndex(
+      (stop) =>
+        stop.name.trim().toLowerCase() === from.trim().toLowerCase(),
+    )
+
+    const toIndex = train.route.findIndex(
+      (stop) =>
+        stop.name.trim().toLowerCase() === to.trim().toLowerCase(),
+    )
+
+    if (fromIndex === -1 || toIndex <= fromIndex) {
+      setAvailability(null)
+      setAvailabilityError("Invalid journey route.")
+      setIsLoadingAvailability(false)
+      return
+    }
+
+    const controller = new AbortController()
+    let isFirstLoad = true
+
+    const loadAvailability = async () => {
+      if (isFirstLoad) {
+        setIsLoadingAvailability(true)
+      }
+
+      try {
+        const result = await getAvailability(
+          {
+            trainId,
+            fromStation: from,
+            toStation: to,
+            journeyDate: date,
+          },
+          controller.signal,
+        )
+
+        setAvailability(result)
+        setAvailabilityError("")
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") {
+          return
+        }
+
+        setAvailability(null)
+        setAvailabilityError(
+          error instanceof Error
+            ? error.message
+            : "Could not load seat availability.",
+        )
+      } finally {
+        if (isFirstLoad && !controller.signal.aborted) {
+          setIsLoadingAvailability(false)
+          isFirstLoad = false
+        }
+      }
+    }
+
+    loadAvailability()
+
+    const interval = setInterval(loadAvailability, 15000)
+
+    return () => {
+      clearInterval(interval)
+      controller.abort()
+    }
+  }, [train, trainId, from, to, date])
+
+  // Keep quantity within current availability
+  useEffect(() => {
+    if (
+      availability &&
+      availability.availableSeats > 0 &&
+      quantity > availability.availableSeats
+    ) {
+      setQuantity(availability.availableSeats)
+    }
+  }, [availability, quantity])
 
   // Loading state
   if (isLoading) {
@@ -171,9 +268,20 @@ export default function BookingPage() {
 
   const totalFareMinor = journeyFareMinor * quantity
 
+  const availableSeats = availability?.availableSeats ?? 0
+
+  const canConfirmBooking =
+    isValidRoute &&
+    !isProcessing &&
+    !isLoadingAvailability &&
+    !availabilityError &&
+    availability !== null &&
+    availableSeats > 0 &&
+    quantity <= availableSeats
+
   // Ticket quantity controls
   const increaseQuantity = () => {
-    if (quantity < train.capacity) {
+    if (availability && quantity < availability.availableSeats) {
       setQuantity((previous) => previous + 1)
     }
   }
@@ -190,6 +298,21 @@ export default function BookingPage() {
 
     if (!trainId || !from || !to || !date || !isValidRoute) {
       toast.error("Please select a valid journey.")
+      return
+    }
+
+    if (isLoadingAvailability || !availability) {
+      toast.error("Seat availability is not ready yet.")
+      return
+    }
+
+    if (availableSeats <= 0) {
+      toast.error("Sorry, no seats are available.")
+      return
+    }
+
+    if (quantity > availableSeats) {
+      toast.error(`Only ${availableSeats} seats are available.`)
       return
     }
 
@@ -251,7 +374,6 @@ export default function BookingPage() {
 
             {/* Train Information */}
             <section className="overflow-hidden rounded-2xl border border-[#E3EAF0] bg-white shadow-sm">
-
               <div className="flex items-center gap-3 border-b border-[#E8EEF2] px-6 py-5">
                 <div className="flex size-11 items-center justify-center rounded-xl bg-[#EAF8F0]">
                   <TrainFront className="size-6 text-[#208B53]" />
@@ -285,7 +407,6 @@ export default function BookingPage() {
                 </div>
 
                 <div className="mt-7 grid gap-5 sm:grid-cols-2">
-
                   <div className="rounded-xl bg-[#F7F9FB] p-4">
                     <div className="flex items-center gap-2 text-xs font-semibold text-[#8493A1]">
                       <CalendarDays className="size-4" />
@@ -307,14 +428,12 @@ export default function BookingPage() {
                       {train.capacity} Seats
                     </p>
                   </div>
-
                 </div>
               </div>
             </section>
 
             {/* Journey Details */}
             <section className="rounded-2xl border border-[#E3EAF0] bg-white p-6 shadow-sm">
-
               <div className="flex items-center gap-3">
                 <div className="flex size-11 items-center justify-center rounded-xl bg-[#EAF8F0]">
                   <MapPin className="size-5 text-[#208B53]" />
@@ -332,7 +451,6 @@ export default function BookingPage() {
 
               {isValidRoute ? (
                 <div className="mt-8 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-
                   <div>
                     <p className="text-xs font-semibold text-[#8493A1]">
                       FROM
@@ -369,19 +487,104 @@ export default function BookingPage() {
                       {formatTime(arrivalTime)}
                     </div>
                   </div>
-
                 </div>
               ) : (
                 <p className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-600">
                   The selected route is not available for this train.
                 </p>
               )}
+            </section>
 
+            {/* Live Seat Availability */}
+            <section className="rounded-2xl border border-[#E3EAF0] bg-white p-6 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-bold text-[#142B45]">
+                    Live Seat Availability
+                  </h2>
+
+                  <p className="mt-1 text-xs text-[#8493A1]">
+                    Updated automatically every 15 seconds
+                  </p>
+                </div>
+
+                <RefreshCw
+                  className={`size-4 text-[#208B53] ${
+                    isLoadingAvailability ? "animate-spin" : ""
+                  }`}
+                />
+              </div>
+
+              {isLoadingAvailability && !availability ? (
+                <div className="mt-6 flex items-center gap-3 text-sm text-[#667789]">
+                  <LoaderCircle className="size-5 animate-spin text-[#35C77A]" />
+                  Checking available seats...
+                </div>
+              ) : availabilityError ? (
+                <p className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-600">
+                  {availabilityError}
+                </p>
+              ) : availability ? (
+                <>
+                  <div className="mt-6 grid grid-cols-3 gap-3">
+                    <div className="rounded-xl bg-[#EAF8F0] p-3 text-center">
+                      <p className="text-2xl font-bold text-[#208B53]">
+                        {availability.availableSeats}
+                      </p>
+                      <p className="mt-1 text-xs text-[#667789]">
+                        Available
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl bg-[#F7F9FB] p-3 text-center">
+                      <p className="text-2xl font-bold text-[#142B45]">
+                        {availability.bookedSeats}
+                      </p>
+                      <p className="mt-1 text-xs text-[#667789]">
+                        Booked
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl bg-[#F7F9FB] p-3 text-center">
+                      <p className="text-2xl font-bold text-[#142B45]">
+                        {availability.capacity}
+                      </p>
+                      <p className="mt-1 text-xs text-[#667789]">
+                        Total
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 h-2 overflow-hidden rounded-full bg-[#E8EEF2]">
+                    <div
+                      className="h-full rounded-full bg-[#35C77A] transition-all duration-500"
+                      style={{
+                        width: `${
+                          availability.capacity > 0
+                            ? (availability.availableSeats /
+                                availability.capacity) *
+                              100
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+
+                  <p className="mt-3 text-sm font-medium text-[#208B53]">
+                    {availability.availableSeats > 0
+                      ? `${availability.availableSeats} seats available for your journey`
+                      : "No seats available for this journey."}
+                  </p>
+                </>
+              ) : (
+                <p className="mt-5 text-sm text-[#667789]">
+                  Seat availability is not available.
+                </p>
+              )}
             </section>
 
             {/* Ticket Quantity */}
             <section className="rounded-2xl border border-[#E3EAF0] bg-white p-6 shadow-sm">
-
               <div className="flex items-center gap-3">
                 <div className="flex size-11 items-center justify-center rounded-xl bg-[#EAF8F0]">
                   <Ticket className="size-5 text-[#208B53]" />
@@ -398,23 +601,25 @@ export default function BookingPage() {
               </div>
 
               <div className="mt-6 flex flex-wrap items-center justify-between gap-5">
-
                 <div>
                   <p className="font-semibold text-[#142B45]">
                     Ticket Quantity
                   </p>
 
                   <p className="mt-1 text-xs text-[#8493A1]">
-                    Maximum {train.capacity} tickets
+                    {availability
+                      ? `Maximum ${availability.availableSeats} available seats`
+                      : "Checking seat availability..."}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-4">
-
                   <button
                     type="button"
                     onClick={decreaseQuantity}
-                    disabled={!isValidRoute || quantity <= 1 || isProcessing}
+                    disabled={
+                      !isValidRoute || quantity <= 1 || isProcessing
+                    }
                     className="flex size-10 items-center justify-center rounded-lg border border-[#DCE5EC] text-[#142B45] transition hover:border-[#35C77A] hover:bg-[#EAF8F0] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Minus className="size-4" />
@@ -427,21 +632,22 @@ export default function BookingPage() {
                   <button
                     type="button"
                     onClick={increaseQuantity}
-                    disabled={!isValidRoute || quantity >= train.capacity || isProcessing}
+                    disabled={
+                      !availability ||
+                      quantity >= availability.availableSeats ||
+                      isProcessing
+                    }
                     className="flex size-10 items-center justify-center rounded-lg bg-[#35C77A] text-white transition hover:bg-[#28AE67] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Plus className="size-4" />
                   </button>
-
                 </div>
               </div>
-
             </section>
           </div>
 
           {/* Right Side: Fare Summary */}
           <aside className="h-fit rounded-2xl border border-[#E3EAF0] bg-white shadow-sm lg:sticky lg:top-8">
-
             <div className="rounded-t-2xl bg-[#142B45] p-6">
               <h2 className="text-lg font-bold text-white">
                 Fare Summary
@@ -453,7 +659,6 @@ export default function BookingPage() {
             </div>
 
             <div className="space-y-5 p-6">
-
               <div className="flex justify-between gap-3 text-sm">
                 <span className="text-[#667789]">
                   Price per ticket
@@ -489,7 +694,7 @@ export default function BookingPage() {
               <button
                 type="button"
                 onClick={handleConfirmBooking}
-                disabled={!isValidRoute || isProcessing}
+                disabled={!canConfirmBooking}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#35C77A] px-5 py-3.5 font-semibold text-white transition hover:bg-[#28AE67] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isProcessing ? (
@@ -516,7 +721,6 @@ export default function BookingPage() {
               <p className="text-center text-xs text-[#8493A1]">
                 You will be redirected to SSLCommerz to complete your payment securely.
               </p>
-
             </div>
           </aside>
 

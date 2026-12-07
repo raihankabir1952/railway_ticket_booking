@@ -1,13 +1,7 @@
-import express, { type Request, type Response } from 'express';
+
+import express from "express";
+import availabilityController from "./availability.controller.ts";
 
 export const availabilityRouter = express.Router();
 
-availabilityRouter.get('/', (req: Request, res: Response) => {
-  res.send('railway server running');
-});
-
-availabilityRouter.get('/events', (req:Request, res: Response) =>{
-    res.send({message:'tom tom'})
-})
-// mount the router on an app
-// app.use('/calendar', router);
+availabilityRouter.get("/", availabilityController.getAvailability);
