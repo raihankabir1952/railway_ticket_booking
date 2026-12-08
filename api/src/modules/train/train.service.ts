@@ -2,7 +2,11 @@ import { ObjectId, type Filter } from "mongodb";
 import { bookingCollection } from "../booking/booking.model.ts";
 import type { Station } from "../station/station.model.ts";
 import stationService from "../station/station.service.ts";
-import { trainCollection, type Train } from "./train.model.ts";
+import {
+  trainCollection,
+  type Train,
+  type TrainOffDay,
+} from "./train.model.ts";
 
 export interface TrainCreator {
   id: string;
@@ -25,9 +29,11 @@ type EditableTrainFields = Pick<
   | "arrivalTime"
   | "capacity"
   | "fare"
+  | "offDays"
 >;
 
 type TrainUpdateInput = Partial<EditableTrainFields>;
+
 
 interface CreateTrainInput {
   name: string;
@@ -41,6 +47,7 @@ interface CreateTrainInput {
     amountMinor: number;
     currency: "BDT";
   };
+  offDays: TrainOffDay[];
 }
 
 export type CreateTrainResult =
@@ -114,10 +121,10 @@ export type TrainSearchResult =
 
 export type PublicTrainDetailsResult =
   | {
-      status: "success";
-      train: Train;
-      route: TrainSearchRouteStop[];
-    }
+    status: "success";
+    train: Train;
+    route: TrainSearchRouteStop[];
+  }
   | { status: "invalid-id" }
   | { status: "not-found" };
 
@@ -134,6 +141,7 @@ const createTrainFields = new Set([
   "arrivalTime",
   "capacity",
   "fare",
+  "offDays",
 ]);
 
 const editableTrainFields = new Set([
@@ -145,6 +153,7 @@ const editableTrainFields = new Set([
   "arrivalTime",
   "capacity",
   "fare",
+  "offDays",
 ]);
 
 const protectedTrainFields = new Set([
@@ -166,18 +175,23 @@ function nonEmptyString(value: unknown): string | null {
   return trimmedValue.length > 0 ? trimmedValue : null;
 }
 
+
 function validateTrainUpdateInput(
   body: unknown,
 ):
   | { status: "valid"; value: TrainUpdateInput }
   | { status: "invalid-input"; message: string } {
   if (!isRecord(body)) {
-    return { status: "invalid-input", message: "Request body must be an object." };
+    return {
+      status: "invalid-input",
+      message: "Request body must be an object.",
+    };
   }
 
   const protectedField = Object.keys(body).find((field) =>
     protectedTrainFields.has(field),
   );
+
   if (protectedField) {
     return {
       status: "invalid-input",
@@ -188,6 +202,7 @@ function validateTrainUpdateInput(
   const unexpectedField = Object.keys(body).find(
     (field) => !editableTrainFields.has(field),
   );
+
   if (unexpectedField) {
     return {
       status: "invalid-input",
@@ -214,14 +229,58 @@ function validateTrainUpdateInput(
   ] as const) {
     if (field in body) {
       const value = nonEmptyString(body[field]);
+
       if (value === null) {
         return {
           status: "invalid-input",
           message: `${field} must be a non-empty string.`,
         };
       }
+
       updates[field] = value;
     }
+  }
+
+  // Validate offDays
+  if ("offDays" in body) {
+    const validOffDays: TrainOffDay[] = [
+      "SATURDAY",
+      "SUNDAY",
+      "MONDAY",
+      "TUESDAY",
+      "WEDNESDAY",
+      "THURSDAY",
+      "FRIDAY",
+    ];
+
+    if (!Array.isArray(body.offDays)) {
+      return {
+        status: "invalid-input",
+        message: "offDays must be an array.",
+      };
+    }
+
+    if (
+      !body.offDays.every(
+        (day): day is TrainOffDay =>
+          typeof day === "string" &&
+          validOffDays.includes(day as TrainOffDay),
+      )
+    ) {
+      return {
+        status: "invalid-input",
+        message: "offDays contains an invalid day.",
+      };
+    }
+
+    if (new Set(body.offDays).size !== body.offDays.length) {
+      return {
+        status: "invalid-input",
+        message: "Duplicate offDays are not allowed.",
+      };
+    }
+
+    updates.offDays = body.offDays;
   }
 
   if ("capacity" in body) {
@@ -235,6 +294,7 @@ function validateTrainUpdateInput(
         message: "capacity must be a positive integer.",
       };
     }
+
     updates.capacity = body.capacity;
   }
 
@@ -249,6 +309,7 @@ function validateTrainUpdateInput(
     const unexpectedFareField = Object.keys(body.fare).find(
       (field) => field !== "amountMinor" && field !== "currency",
     );
+
     if (unexpectedFareField) {
       return {
         status: "invalid-input",
@@ -285,7 +346,10 @@ function validateTrainUpdateInput(
 
 function validateCreateTrainInput(body: unknown): ValidationResult {
   if (!isRecord(body)) {
-    return { status: "invalid-input", message: "Request body must be an object." };
+    return {
+      status: "invalid-input",
+      message: "Request body must be an object.",
+    };
   }
 
   if ("confirmedCount" in body) {
@@ -298,6 +362,7 @@ function validateCreateTrainInput(body: unknown): ValidationResult {
   const unexpectedField = Object.keys(body).find(
     (field) => !createTrainFields.has(field),
   );
+
   if (unexpectedField) {
     return {
       status: "invalid-input",
@@ -353,6 +418,50 @@ function validateCreateTrainInput(body: unknown): ValidationResult {
     };
   }
 
+  // Validate offDays
+  const validOffDays: TrainOffDay[] = [
+    "SATURDAY",
+    "SUNDAY",
+    "MONDAY",
+    "TUESDAY",
+    "WEDNESDAY",
+    "THURSDAY",
+    "FRIDAY",
+  ];
+
+  let offDays: TrainOffDay[] = [];
+
+  if ("offDays" in body) {
+    if (!Array.isArray(body.offDays)) {
+      return {
+        status: "invalid-input",
+        message: "offDays must be an array.",
+      };
+    }
+
+    if (
+      !body.offDays.every(
+        (day): day is TrainOffDay =>
+          typeof day === "string" &&
+          validOffDays.includes(day as TrainOffDay),
+      )
+    ) {
+      return {
+        status: "invalid-input",
+        message: "offDays contains an invalid day.",
+      };
+    }
+
+    if (new Set(body.offDays).size !== body.offDays.length) {
+      return {
+        status: "invalid-input",
+        message: "Duplicate offDays are not allowed.",
+      };
+    }
+
+    offDays = body.offDays;
+  }
+
   if (
     typeof body.capacity !== "number" ||
     !Number.isSafeInteger(body.capacity) ||
@@ -374,6 +483,7 @@ function validateCreateTrainInput(body: unknown): ValidationResult {
   const unexpectedFareField = Object.keys(body.fare).find(
     (field) => field !== "amountMinor" && field !== "currency",
   );
+
   if (unexpectedFareField) {
     return {
       status: "invalid-input",
@@ -413,9 +523,11 @@ function validateCreateTrainInput(body: unknown): ValidationResult {
         amountMinor: body.fare.amountMinor,
         currency: "BDT",
       },
+      offDays,
     },
   };
 }
+
 
 const loadAllTrains = async (): Promise<Train[]> => {
   const cursor = trainCollection.find();
@@ -569,18 +681,22 @@ const loadSearchStations = async (): Promise<TrainSearchStation[]> => {
   );
 };
 
+
 const loadSearchTrains = async (
   fromValue: string,
   toValue: string,
+  journeyDate: string,
 ): Promise<TrainSearchResult> => {
   const from = normalizeStationValue(fromValue);
   const to = normalizeStationValue(toValue);
+
   if (!from || !to) {
     return {
       status: "invalid-input",
       message: "Both from and to stations are required.",
     };
   }
+
   if (from === to) {
     return {
       status: "invalid-input",
@@ -588,7 +704,27 @@ const loadSearchTrains = async (
     };
   }
 
+  // Get journey weekday using UTC to avoid server timezone issues
+  const weekDays = [
+    "SUNDAY",
+    "MONDAY",
+    "TUESDAY",
+    "WEDNESDAY",
+    "THURSDAY",
+    "FRIDAY",
+    "SATURDAY",
+  ] as const;
+
+  const [year, month, day] = journeyDate.split("-").map(Number);
+
+  const journeyDayIndex = new Date(
+    Date.UTC(year, month - 1, day),
+  ).getUTCDay();
+
+  const journeyOffDay = weekDays[journeyDayIndex];
+
   const { trains, stations, stationsById } = await loadTrainSearchData();
+
   const resolveStation = (value: string) =>
     stations.find(
       (station) =>
@@ -596,10 +732,19 @@ const loadSearchTrains = async (
         (station.code !== undefined &&
           normalizeStationValue(station.code) === value),
     );
+
   const fromStation = resolveStation(from);
-  if (!fromStation) return { status: "station-not-found", field: "from" };
+
+  if (!fromStation) {
+    return { status: "station-not-found", field: "from" };
+  }
+
   const toStation = resolveStation(to);
-  if (!toStation) return { status: "station-not-found", field: "to" };
+
+  if (!toStation) {
+    return { status: "station-not-found", field: "to" };
+  }
+
   if (
     normalizeStationValue(fromStation.name) ===
     normalizeStationValue(toStation.name)
@@ -613,6 +758,11 @@ const loadSearchTrains = async (
   const results: TrainSearchItem[] = [];
 
   for (const train of trains) {
+    // Skip trains that do not operate on the selected weekday
+    if (journeyOffDay && train.offDays?.includes(journeyOffDay)) {
+      continue;
+    }
+
     const pair = findOrderedStationPair(
       train.route,
       fromStation.stationIds,
@@ -620,9 +770,14 @@ const loadSearchTrains = async (
     );
 
     if (pair && train.route) {
-      const selectedStops = train.route.slice(pair.fromIndex, pair.toIndex + 1);
+      const selectedStops = train.route.slice(
+        pair.fromIndex,
+        pair.toIndex + 1,
+      );
+
       const routeStops = train.route.map((stop) => {
         const name = stationsById.get(stop.stationId.toHexString())?.name;
+
         return name
           ? {
               name,
@@ -632,11 +787,16 @@ const loadSearchTrains = async (
             }
           : null;
       });
+
       if (routeStops.some((stop) => stop === null)) continue;
 
       const fareAmountMinor = selectedStops
         .slice(1)
-        .reduce((total, stop) => total + stop.fareFromPreviousMinor, 0);
+        .reduce(
+          (total, stop) => total + stop.fareFromPreviousMinor,
+          0,
+        );
+
       if (
         selectedStops
           .slice(1)
@@ -653,10 +813,12 @@ const loadSearchTrains = async (
 
       const boardingStop = selectedStops[0];
       const destinationStop = selectedStops[selectedStops.length - 1];
+
       if (!boardingStop || !destinationStop) continue;
 
       const departureTime = validTimeOrNull(boardingStop.departureTime);
       const arrivalTime = validTimeOrNull(destinationStop.arrivalTime);
+
       results.push({
         id: train._id,
         name: train.name,
@@ -674,8 +836,12 @@ const loadSearchTrains = async (
           departureTime,
           arrivalTime,
         ),
-        fare: { amountMinor: fareAmountMinor, currency: "BDT" },
+        fare: {
+          amountMinor: fareAmountMinor,
+          currency: "BDT",
+        },
       });
+
       continue;
     }
 
@@ -709,8 +875,12 @@ const loadSearchTrains = async (
     });
   }
 
-  return { status: "success", trains: results };
+  return {
+    status: "success",
+    trains: results,
+  };
 };
+
 
 const loadPublicTrainDetails = async (
   id: string,
@@ -741,19 +911,19 @@ const loadPublicTrainDetails = async (
       route && route.length > 0
         ? route
         : [
-            {
-              name: train.origin,
-              arrivalTime: null,
-              departureTime: validTimeOrNull(train.departureTime),
-              fareFromPreviousMinor: 0,
-            },
-            {
-              name: train.destination,
-              arrivalTime: validTimeOrNull(train.arrivalTime),
-              departureTime: null,
-              fareFromPreviousMinor: train.fare.amountMinor,
-            },
-          ],
+          {
+            name: train.origin,
+            arrivalTime: null,
+            departureTime: validTimeOrNull(train.departureTime),
+            fareFromPreviousMinor: 0,
+          },
+          {
+            name: train.destination,
+            arrivalTime: validTimeOrNull(train.arrivalTime),
+            departureTime: null,
+            fareFromPreviousMinor: train.fare.amountMinor,
+          },
+        ],
   };
 };
 

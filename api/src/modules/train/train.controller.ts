@@ -25,6 +25,7 @@ function toTrainDetail(train: Train) {
     capacity: train.capacity,
     status: train.status,
     remainingSeats: train.capacity - train.confirmedCount,
+    offDays: train.offDays ?? [],
     createdAt: train.createdAt,
     updatedAt: train.updatedAt,
   };
@@ -73,19 +74,22 @@ const searchTrains = async (req: Request, res: Response) => {
     return;
   }
 
-  if (date !== null && !isCalendarDate(date)) {
+  if (date === null || !isCalendarDate(date)) {
     res.status(400).json({
       error: {
         code: "VALIDATION_ERROR",
-        message: "date must be a valid YYYY-MM-DD date.",
+        message: "A valid journey date (YYYY-MM-DD) is required.",
       },
     });
     return;
   }
 
   try {
-    const result = await trainServices.loadSearchTrains(from, to);
-    if (result.status === "invalid-input") {
+    const result = await trainServices.loadSearchTrains(
+      from,
+      to,
+      date,
+    ); if (result.status === "invalid-input") {
       res.status(400).json({
         error: {
           code: "VALIDATION_ERROR",

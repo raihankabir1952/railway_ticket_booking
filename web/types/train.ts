@@ -1,3 +1,13 @@
+
+export type TrainOffDay =
+  | "SATURDAY"
+  | "SUNDAY"
+  | "MONDAY"
+  | "TUESDAY"
+  | "WEDNESDAY"
+  | "THURSDAY"
+  | "FRIDAY"
+
 export interface Train {
   id: string
   name: string
@@ -16,6 +26,7 @@ export interface Train {
   createdAt: string
   updatedAt: string
   status: "ACTIVE" | "INACTIVE"
+  offDays?: TrainOffDay[]
 }
 
 export interface TrainWriteInput {
@@ -30,6 +41,7 @@ export interface TrainWriteInput {
     amountMinor: number
     currency: "BDT"
   }
+  offDays: TrainOffDay[]
 }
 
 export interface TrainDetails {
@@ -50,6 +62,7 @@ export interface TrainDetails {
   remainingSeats?: number | null
   createdAt?: string
   updatedAt?: string
+  offDays?: TrainOffDay[]
 }
 
 export interface TrainRoutePoint {

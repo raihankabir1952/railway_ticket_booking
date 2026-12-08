@@ -1,12 +1,15 @@
+
 "use client"
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { LoaderCircle } from "lucide-react"
+
 import TrainForm, {
   type TrainFormValues,
 } from "@/components/operator/trains/TrainForm"
+
 import { Button } from "@/components/ui/button"
 import { getMyTrains, updateTrain } from "@/lib/api/trains"
 import type { Train } from "@/types/train"
@@ -21,19 +24,23 @@ function toFormValues(train: Train): TrainFormValues {
     arrivalTime: train.arrivalTime,
     fare: (train.fare.amountMinor / 100).toFixed(2),
     capacity: String(train.capacity),
+    offDays: train.offDays ?? [],
   }
 }
 
 export default function EditTrainPage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
+
   const [loadResult, setLoadResult] = useState<{
     trainId: string
     train?: Train
     error?: string
   }>()
+
   const isLoading = loadResult?.trainId !== id
   const train = loadResult?.trainId === id ? loadResult.train : undefined
+
   const errorMessage =
     loadResult?.trainId === id ? (loadResult.error ?? "") : ""
 
@@ -43,6 +50,7 @@ export default function EditTrainPage() {
     getMyTrains(controller.signal)
       .then((trains) => {
         const selectedTrain = trains.find((item) => item.id === id)
+
         if (!selectedTrain) {
           setLoadResult({
             trainId: id,
@@ -50,10 +58,15 @@ export default function EditTrainPage() {
           })
           return
         }
-        setLoadResult({ trainId: id, train: selectedTrain })
+
+        setLoadResult({
+          trainId: id,
+          train: selectedTrain,
+        })
       })
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === "AbortError") return
+
         setLoadResult({
           trainId: id,
           error:
@@ -93,9 +106,11 @@ export default function EditTrainPage() {
           <h1 className="text-xl font-semibold text-[#EEF3FC]">
             Train could not be loaded
           </h1>
+
           <p className="mt-2 text-sm leading-6 text-[#B9C7DD]">
             {errorMessage || "The requested train is unavailable."}
           </p>
+
           <Button
             nativeButton={false}
             render={

@@ -1,7 +1,17 @@
+
 import { db } from "../../config/db.ts";
 import type { ObjectId } from "mongodb";
 
 export type TrainStatus = "ACTIVE" | "INACTIVE";
+
+export type TrainOffDay =
+  | "SATURDAY"
+  | "SUNDAY"
+  | "MONDAY"
+  | "TUESDAY"
+  | "WEDNESDAY"
+  | "THURSDAY"
+  | "FRIDAY";
 
 export interface TrainRouteStop {
   stationId: ObjectId;
@@ -25,6 +35,7 @@ export interface Train {
   };
   route?: TrainRouteStop[];
   status: TrainStatus;
+  offDays?: TrainOffDay[];
   operatorId?: string;
   capacity: number;
   confirmedCount: number;
@@ -32,4 +43,4 @@ export interface Train {
   updatedAt: string;
 }
 
-export const trainCollection = db.collection<Train>('trains')
+export const trainCollection = db.collection<Train>("trains");

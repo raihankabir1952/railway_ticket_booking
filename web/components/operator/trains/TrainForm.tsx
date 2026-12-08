@@ -11,6 +11,8 @@ import {
 import Link from "next/link"
 import {
   Banknote,
+  CalendarDays,
+  Check,
   Clock3,
   LoaderCircle,
   TrainFront,
@@ -19,7 +21,7 @@ import type { LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { getTrainSearchStations } from "@/lib/api/stations"
 import type { TrainSearchStation } from "@/types/station"
-import type { TrainWriteInput } from "@/types/train"
+import type { TrainOffDay, TrainWriteInput } from "@/types/train"
 import { toast } from "sonner"
 
 export interface TrainFormValues {
@@ -31,7 +33,13 @@ export interface TrainFormValues {
   arrivalTime: string
   fare: string
   capacity: string
+  offDays?: TrainOffDay[]
 }
+
+type TrainFormFieldName = Exclude<
+  keyof TrainFormValues,
+  "offDays"
+>
 
 interface TrainFormProps {
   mode: "create" | "edit"
@@ -42,7 +50,7 @@ interface TrainFormProps {
 }
 
 type TrainFormErrors = Partial<
-  Record<keyof TrainFormValues, string>
+  Record<TrainFormFieldName, string>
 >
 
 const emptyValues: TrainFormValues = {
@@ -54,7 +62,21 @@ const emptyValues: TrainFormValues = {
   arrivalTime: "",
   fare: "",
   capacity: "100",
+  offDays: [],
 }
+
+const weekDays: {
+  label: string
+  value: TrainOffDay
+}[] = [
+  { label: "Saturday", value: "SATURDAY" },
+  { label: "Sunday", value: "SUNDAY" },
+  { label: "Monday", value: "MONDAY" },
+  { label: "Tuesday", value: "TUESDAY" },
+  { label: "Wednesday", value: "WEDNESDAY" },
+  { label: "Thursday", value: "THURSDAY" },
+  { label: "Friday", value: "FRIDAY" },
+]
 
 function getFareAmountMinor(fare: string): number | null {
   const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(fare.trim())
@@ -136,7 +158,7 @@ interface TrainFormFieldProps extends Omit<
   InputHTMLAttributes<HTMLInputElement>,
   "id" | "name"
 > {
-  id: keyof TrainFormValues
+  id: TrainFormFieldName
   label: string
   error?: string
   prefix?: string
@@ -213,8 +235,6 @@ function TrainStationSelect({
   isLoading,
   onChange,
 }: TrainStationSelectProps) {
-  // Keep the existing value visible when editing a train
-  // whose station is no longer active.
   const availableStations = value &&
     !stations.some(
       (station) =>
@@ -322,7 +342,10 @@ export default function TrainForm({
   onSubmit,
   onSuccess,
 }: TrainFormProps) {
-  const [values, setValues] = useState(initialValues)
+  const [values, setValues] = useState<TrainFormValues>({
+    ...initialValues,
+    offDays: initialValues.offDays ?? [],
+  })
 
   const [stations, setStations] = useState<TrainSearchStation[]>([])
   const [isLoadingStations, setIsLoadingStations] = useState(true)
@@ -340,6 +363,7 @@ export default function TrainForm({
     : {}
 
   const isEditing = mode === "edit"
+  const selectedOffDays = values.offDays ?? []
 
   useEffect(() => {
     const controller = new AbortController()
@@ -368,13 +392,31 @@ export default function TrainForm({
   }, [])
 
   function updateField(
-    field: keyof TrainFormValues,
+    field: TrainFormFieldName,
     value: string,
   ) {
     setValues((currentValues) => ({
       ...currentValues,
       [field]: value,
     }))
+
+    setSubmitMessage("")
+    setIsSubmitError(false)
+  }
+
+  function toggleOffDay(day: TrainOffDay) {
+    setValues((currentValues) => {
+      const currentOffDays = currentValues.offDays ?? []
+
+      const updatedOffDays = currentOffDays.includes(day)
+        ? currentOffDays.filter((item) => item !== day)
+        : [...currentOffDays, day]
+
+      return {
+        ...currentValues,
+        offDays: updatedOffDays,
+      }
+    })
 
     setSubmitMessage("")
     setIsSubmitError(false)
@@ -420,6 +462,7 @@ export default function TrainForm({
           amountMinor,
           currency: "BDT",
         },
+        offDays: values.offDays ?? [],
       })
 
       const message = isEditing
@@ -563,6 +606,88 @@ export default function TrainForm({
                 updateField("arrivalTime", event.target.value)
               }
             />
+          </FormSection>
+
+          <FormSection
+            title="Operating Days"
+            description="Select the days when this train will not operate."
+            icon={CalendarDays}
+          >
+            <div className="sm:col-span-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {weekDays.map((day) => {
+                  const isSelected = selectedOffDays.includes(day.value)
+
+                  return (
+                    <button
+                      key={day.value}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => toggleOffDay(day.value)}
+                      className={`flex min-h-12 items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35C77A] ${
+                        isSelected
+                          ? "border-[#35C77A] bg-[#35C77A]/10 text-[#8AE5B1] shadow-[0_0_14px_rgba(53,199,122,0.08)]"
+                          : "border-[#344563] bg-[#0F1B33] text-[#B9C7DD] hover:border-[#60728F] hover:bg-[#203250]"
+                      }`}
+                    >
+                      <span>{day.label}</span>
+
+                      <span
+                        className={`grid size-5 shrink-0 place-items-center rounded-md border transition-colors ${
+                          isSelected
+                            ? "border-[#35C77A] bg-[#35C77A] text-[#0B1730]"
+                            : "border-[#526582] bg-transparent"
+                        }`}
+                      >
+                        {isSelected && (
+                          <Check size={13} strokeWidth={3} />
+                        )}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div
+                className={`mt-4 flex items-start gap-3 rounded-lg border p-3 ${
+                  selectedOffDays.length === 0
+                    ? "border-[#35C77A]/30 bg-[#35C77A]/10"
+                    : "border-[#526582]/60 bg-[#0F1B33]"
+                }`}
+              >
+                <span
+                  className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg ${
+                    selectedOffDays.length === 0
+                      ? "bg-[#35C77A]/15 text-[#35C77A]"
+                      : "bg-[#526582]/20 text-[#A9B7CF]"
+                  }`}
+                >
+                  <CalendarDays size={17} />
+                </span>
+
+                <div className="min-w-0">
+                  <p
+                    className={`text-sm font-semibold ${
+                      selectedOffDays.length === 0
+                        ? "text-[#8AE5B1]"
+                        : "text-[#EEF3FC]"
+                    }`}
+                  >
+                    {selectedOffDays.length === 0
+                      ? "Runs Every Day"
+                      : `${selectedOffDays.length} Off ${
+                          selectedOffDays.length === 1 ? "Day" : "Days"
+                        } Selected`}
+                  </p>
+
+                  <p className="mt-1 text-xs leading-5 text-[#A9B7CF]">
+                    {selectedOffDays.length === 0
+                      ? "No off days selected. This train will operate every day."
+                      : "Selected days are weekly off days. The train will not operate on these days."}
+                  </p>
+                </div>
+              </div>
+            </div>
           </FormSection>
 
           <FormSection
