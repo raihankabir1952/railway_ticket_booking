@@ -163,13 +163,9 @@ const successCallback = async (req: Request, res: Response) => {
 
     switch (result.status) {
       case "verified":
-        return res.status(200).send({
-          message: "Payment successfully verified and booking confirmed.",
-          data: {
-            paymentId: result.paymentId,
-            bookingId: result.bookingId,
-          },
-        });
+        return res.redirect(
+          `${process.env.WEB_URL}/payment/success?bookingId=${result.bookingId}&paymentId=${result.paymentId}`,
+        );
 
       case "payment-not-found":
         return res.status(404).send({
@@ -230,13 +226,9 @@ const failCallback = async (req: Request, res: Response) => {
 
     switch (result.status) {
       case "failed":
-        return res.status(200).send({
-          message: "Payment failed.",
-          data: {
-            paymentId: result.paymentId,
-            bookingId: result.bookingId,
-          },
-        });
+        return res.redirect(
+          `${process.env.WEB_URL}/payment/failed?bookingId=${result.bookingId}&paymentId=${result.paymentId}`,
+        );
 
       case "payment-not-found":
         return res.status(404).send({
@@ -274,13 +266,9 @@ const cancelCallback = async (req: Request, res: Response) => {
 
     switch (result.status) {
       case "cancelled":
-        return res.status(200).send({
-          message: "Payment cancelled successfully.",
-          data: {
-            paymentId: result.paymentId,
-            bookingId: result.bookingId,
-          },
-        });
+        return res.redirect(
+          `${process.env.WEB_URL}/payment/cancel?bookingId=${result.bookingId}&paymentId=${result.paymentId}`,
+        );
 
       case "payment-not-found":
         return res.status(404).send({
