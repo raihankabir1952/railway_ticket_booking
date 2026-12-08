@@ -433,9 +433,77 @@ const getOperatorBookings = async (operatorId: string) => {
   });
 };
 
+//get my booking
+const getMyBookings = async (passengerId: string) => {
+  const bookings = await bookingCollection
+    .find({ passengerId })
+    .sort({ createdAt: -1 })
+    .toArray();
+
+  if (bookings.length === 0) {
+    return [];
+  }
+
+  const trainIds = [
+    ...new Set(bookings.map((booking) => booking.trainId)),
+  ];
+
+  const trains = await trainCollection
+    .find({ _id: { $in: trainIds } })
+    .toArray();
+
+  const bookingIds = bookings.map((booking) => booking._id);
+
+  const payments = await paymentsCollection
+    .find({ bookingId: { $in: bookingIds } })
+    .sort({ createdAt: -1 })
+    .toArray();
+
+  const trainMap = new Map(
+    trains.map((train) => [
+      train._id,
+      {
+        name: train.name,
+        number: train.number,
+      },
+    ]),
+  );
+
+  const paymentMap = new Map();
+
+  payments.forEach((payment) => {
+    const bookingId = payment.bookingId.toString();
+
+    if (!paymentMap.has(bookingId)) {
+      paymentMap.set(bookingId, payment);
+    }
+  });
+
+  return bookings.map((booking) => {
+    const train = trainMap.get(booking.trainId);
+    const payment = paymentMap.get(booking._id.toString());
+
+    return {
+      id: booking._id.toString(),
+      trainName: train?.name ?? "Unknown Train",
+      trainNumber: train?.number ?? "N/A",
+      fromStation: booking.fromStationName,
+      toStation: booking.toStationName,
+      journeyDate: booking.journeyDate,
+      quantity: booking.quantity,
+      totalFareMinor: booking.totalFareMinor,
+      bookingStatus: booking.status,
+      paymentStatus: payment?.status ?? "NOT_INITIATED",
+      createdAt: booking.createdAt,
+    };
+  });
+};
+
+
 export default {
     createBooking,
     expirePendingBookings,
     getOperatorBookingCount,
     getOperatorBookings,
+    getMyBookings,
 };

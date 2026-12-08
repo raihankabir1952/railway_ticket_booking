@@ -251,3 +251,101 @@ export async function getOperatorBookings(
 
   return payload.data;
 }
+
+export interface PassengerBooking {
+  id: string;
+  trainName: string;
+  trainNumber: string;
+  fromStation: string;
+  toStation: string;
+  journeyDate: string;
+  quantity: number;
+  totalFareMinor: number;
+  bookingStatus:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "CANCELLED"
+    | "EXPIRED";
+  paymentStatus:
+    | "PENDING"
+    | "SUCCEEDED"
+    | "FAILED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | "NOT_INITIATED";
+  createdAt: string;
+}
+
+export async function getMyBookings(
+  signal?: AbortSignal,
+): Promise<PassengerBooking[]> {
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/bookings/my-bookings`,
+    {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      signal,
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await getApiError(response));
+  }
+
+  const payload: {
+    message: string;
+    data: PassengerBooking[];
+  } = await response.json();
+
+  return payload.data;
+}
+
+
+export interface PassengerPayment {
+  id: string;
+  transactionId: string;
+  trainName: string;
+  trainNumber: string;
+  fromStation: string;
+  toStation: string;
+  journeyDate: string;
+  quantity: number;
+  amountMinor: number;
+  currency: "BDT";
+  provider: "SSLCOMMERZ";
+  status:
+    | "PENDING"
+    | "SUCCEEDED"
+    | "FAILED"
+    | "CANCELLED"
+    | "EXPIRED";
+  paymentDate: string;
+}
+
+export async function getMyPayments(
+  signal?: AbortSignal,
+): Promise<PassengerPayment[]> {
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/payments/my-payments`,
+    {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      signal,
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await getApiError(response));
+  }
+
+  const payload: {
+    message: string;
+    data: PassengerPayment[];
+  } = await response.json();
+
+  return payload.data;
+}
+
+

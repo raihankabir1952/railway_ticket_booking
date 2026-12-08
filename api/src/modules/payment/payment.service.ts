@@ -209,6 +209,66 @@ const startPayment = async (input: StartPaymentInput) => {
 };
 
 
+const getMyPayments = async (passengerId: string) => {
+  // 1. Find passenger bookings
+  const bookings = await bookingCollection
+    .find({ passengerId })
+    .sort({ createdAt: -1 })
+    .toArray()
+
+  if (bookings.length === 0) return []
+
+  // 2. Find payments of those bookings
+  const bookingIds = bookings.map((booking) => booking._id)
+
+  const payments = await paymentsCollection
+    .find({ bookingId: { $in: bookingIds } })
+    .sort({ createdAt: -1 })
+    .toArray()
+
+  // 3. Find related trains
+  const trainIds = [...new Set(bookings.map((booking) => booking.trainId))]
+
+  const trains = await trainCollection
+    .find({ _id: { $in: trainIds } })
+    .toArray()
+
+  // 4. Create lookup maps
+  const bookingMap = new Map(
+    bookings.map((booking) => [booking._id.toString(), booking]),
+  )
+
+  const trainMap = new Map(
+    trains.map((train) => [train._id.toString(), train]),
+  )
+
+  // 5. Return payment history
+  return payments.map((payment) => {
+    const booking = bookingMap.get(payment.bookingId.toString())
+    const train = booking
+      ? trainMap.get(booking.trainId.toString())
+      : undefined
+
+    return {
+      id: payment._id.toString(),
+      transactionId: payment.providerTransactionId,
+      trainName: train?.name ?? "Unknown Train",
+      trainNumber: train?.number ?? "N/A",
+      fromStation: booking?.fromStationName ?? "N/A",
+      toStation: booking?.toStationName ?? "N/A",
+      journeyDate: booking?.journeyDate ?? "",
+      quantity: booking?.quantity ?? 0,
+      amountMinor: Number(payment.amount.amountMinor),
+      currency: payment.amount.currency,
+      provider: payment.provider,
+      status: payment.status,
+      paymentDate: payment.createdAt,
+    }
+  })
+}
+
+
+
 interface VerifyPaymentInput {
   valId: string;
   transactionId: string;
@@ -558,9 +618,11 @@ const getOperatorBookingSummary = async (operatorId: string) => {
 
 export default {
   startPayment,
+  getMyPayments,
   verifyPayment,
   failPayment,
   cancelPayment,
   loadAllPayments,
   getOperatorBookingSummary,
+  
 };

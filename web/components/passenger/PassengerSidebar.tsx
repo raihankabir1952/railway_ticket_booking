@@ -35,7 +35,7 @@ const navigationItems = [
   },
   {
     label: "Search Trains",
-    href: "/dashboard/passenger/search",
+    href: "/dashboard/passenger/search-trains",
     icon: Search,
   },
   {

@@ -1,11 +1,24 @@
+
 "use client"
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, ArrowRight, LoaderCircle, MapPin, Search } from "lucide-react"
+import {
+  ArrowRight,
+  CalendarDays,
+  LoaderCircle,
+  MapPin,
+  Search,
+  TrainFront,
+} from "lucide-react"
+
 import { TrainApiError, searchTrains } from "@/lib/api/trains"
-import { formatJourneyDate, getDhakaToday, isCalendarDate } from "@/lib/dates"
+import {
+  formatJourneyDate,
+  getDhakaToday,
+  isCalendarDate,
+} from "@/lib/dates"
 import type { TrainSearchResult } from "@/types/train"
 import TrainResultCard from "./TrainResultCard"
 
@@ -13,17 +26,26 @@ interface TrainSearchResultsProps {
   from: string
   to: string
   date: string
+  dashboardMode?: boolean
 }
 
 function validateSearch(from: string, to: string, date: string): string {
   if (!from || !to || !date) {
     return "A departure station, destination station, and journey date are required."
   }
-  if (from.trim().toLocaleLowerCase() === to.trim().toLocaleLowerCase()) {
+
+  if (from.trim().toLowerCase() === to.trim().toLowerCase()) {
     return "From and To stations must be different."
   }
-  if (!isCalendarDate(date)) return "The journey date is not valid."
-  if (date < getDhakaToday()) return "The journey date cannot be in the past."
+
+  if (!isCalendarDate(date)) {
+    return "The journey date is not valid."
+  }
+
+  if (date < getDhakaToday()) {
+    return "The journey date cannot be in the past."
+  }
+
   return ""
 }
 
@@ -31,10 +53,13 @@ export default function TrainSearchResults({
   from,
   to,
   date,
+  dashboardMode = false,
 }: TrainSearchResultsProps) {
   const router = useRouter()
+
   const validationMessage = validateSearch(from, to, date)
   const searchKey = `${from}\u0000${to}\u0000${date}`
+
   const [result, setResult] = useState<{
     key: string
     trains?: TrainSearchResult[]
@@ -53,16 +78,17 @@ export default function TrainSearchResults({
       })
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === "AbortError") return
+
         const requiresLogin =
           error instanceof TrainApiError && error.status === 401
+
         setResult({
           key: searchKey,
-          error:
-            requiresLogin
-              ? "Sign in to search for trains."
-              : error instanceof Error
-                ? error.message
-                : "The train search could not be completed.",
+          error: requiresLogin
+            ? "Sign in to search for trains."
+            : error instanceof Error
+              ? error.message
+              : "The train search could not be completed.",
           requiresLogin,
         })
       })
@@ -71,57 +97,80 @@ export default function TrainSearchResults({
   }, [date, from, searchKey, to, validationMessage])
 
   const isLoading =
-    !validationMessage &&
-    result?.key !== searchKey
-  const matchingResult = result?.key === searchKey ? result : undefined
-  const searchPath = `/trains/search?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&date=${encodeURIComponent(date)}`
-  const loginHref = `/login?returnTo=${encodeURIComponent(searchPath)}`
+    !validationMessage && result?.key !== searchKey
+
+  const matchingResult =
+    result?.key === searchKey ? result : undefined
+
+  const searchPath = dashboardMode
+    ? "/dashboard/passenger/search-trains"
+    : "/#search-form"
+
+  const loginReturnPath =
+    `/trains/search?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&date=${encodeURIComponent(date)}`
+
+  const loginHref =
+    `/login?returnTo=${encodeURIComponent(loginReturnPath)}`
 
   return (
-    <main className="min-h-[calc(100vh-76px)] bg-[#F4F7FA] px-4 py-8 text-[#142B45] sm:px-6 sm:py-10 lg:px-8">
+    <section className="bg-[#F4F7FA] px-4 pb-10 pt-2 text-[#142B45] sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-6xl">
-        <header className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+
+        {/* Results heading */}
+        <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <Link
-              href="/"
-              className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-[#52677A] hover:text-[#142B45] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#35C77A]"
-            >
-              <ArrowLeft aria-hidden="true" size={16} />
-              Home
-            </Link>
-            <h1 className="text-3xl font-semibold tracking-tight text-[#142B45] sm:text-4xl">
-              Search results
-            </h1>
+            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#278B59]">
+              <TrainFront size={17} />
+              <span>RailWay Journey Search</span>
+            </div>
+
+            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+              Available Trains
+            </h2>
+
+            <p className="mt-1 text-sm text-[#718096]">
+              Choose a train for your journey.
+            </p>
           </div>
+
           <Link
-            href="/#search-form"
-            className="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-lg border border-[#C7D7E1] bg-white px-4 text-sm font-semibold text-[#142B45] transition-colors hover:bg-[#F8FAFB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35C77A] sm:self-auto"
+            href={searchPath}
+            className="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-xl border border-[#D6E0E8] bg-white px-4 text-sm font-semibold text-[#142B45] shadow-sm transition hover:border-[#35C77A] hover:bg-[#F8FCF9] sm:self-auto"
           >
-            <Search aria-hidden="true" size={16} />
-            Change search
+            <Search size={16} />
+            Change Search
           </Link>
         </header>
 
-        <section
-          aria-label="Selected journey"
-          className="mb-7 overflow-hidden rounded-2xl bg-[#142B45] text-white shadow-[0_12px_30px_rgba(20,43,69,0.14)]"
-        >
-          <div className="grid gap-5 px-5 py-5 sm:grid-cols-[1fr_auto_1fr_auto] sm:items-center sm:px-7">
+        {/* Journey summary */}
+        <section className="mb-7 overflow-hidden rounded-2xl border border-[#243D57] bg-[#142B45] shadow-[0_10px_28px_rgba(20,43,69,0.12)]">
+          <div className="grid gap-5 p-5 sm:grid-cols-[1fr_auto_1fr_auto] sm:items-center sm:p-6">
+
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-white/60">FROM</p>
-              <p className="mt-1 truncate text-xl font-semibold">{from || "—"}</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/55">
+                Departure
+              </p>
+              <p className="mt-1 truncate text-xl font-bold text-white sm:text-2xl">
+                {from || "—"}
+              </p>
             </div>
-            <span className="hidden text-[#35C77A] sm:block">
-              <ArrowRight aria-hidden="true" size={20} />
-            </span>
+
+            <div className="hidden size-10 items-center justify-center rounded-full bg-white/10 text-[#35C77A] sm:flex">
+              <ArrowRight size={20} />
+            </div>
+
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-white/60">TO</p>
-              <p className="mt-1 truncate text-xl font-semibold">{to || "—"}</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/55">
+                Destination
+              </p>
+              <p className="mt-1 truncate text-xl font-bold text-white sm:text-2xl">
+                {to || "—"}
+              </p>
             </div>
-            <div className="flex items-center gap-2 border-t border-white/15 pt-4 text-sm text-white/85 sm:border-t-0 sm:border-l sm:py-1 sm:pl-5 sm:pt-0">
-              <MapPin
-                aria-hidden="true"
-                size={16}
+
+            <div className="flex items-center gap-2 border-t border-white/15 pt-4 text-sm text-white/85 sm:border-l sm:border-t-0 sm:py-2 sm:pl-5 sm:pt-2">
+              <CalendarDays
+                size={18}
                 className="shrink-0 text-[#35C77A]"
               />
               <span>{formatJourneyDate(date)}</span>
@@ -129,110 +178,148 @@ export default function TrainSearchResults({
           </div>
         </section>
 
-        <p className="mb-6 max-w-3xl text-sm leading-6 text-[#52677A]">
-          Results show route matches and published journey times. The selected
-          date is carried through your search, but date-specific schedules and
-          live seat availability are not provided yet.
+        <p className="mb-6 max-w-3xl text-sm leading-6 text-[#718096]">
+          These trains match your selected route. Open a train's details to
+          check live seat availability and continue with booking.
         </p>
 
+        {/* Validation error */}
         {validationMessage ? (
           <section
             role="alert"
-            className="rounded-2xl border border-amber-200 bg-white p-6"
+            className="rounded-2xl border border-amber-200 bg-white p-6 shadow-sm"
           >
-            <h2 className="text-lg font-semibold text-[#142B45]">
+            <h3 className="text-lg font-bold text-[#142B45]">
               Check your search
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-[#52677A]">
+            </h3>
+
+            <p className="mt-2 text-sm text-[#667789]">
               {validationMessage}
             </p>
+
             <Link
-              href="/#search-form"
-              className="mt-5 inline-flex min-h-10 items-center justify-center rounded-lg bg-[#142B45] px-4 text-sm font-semibold text-white hover:bg-[#1D3B5B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35C77A]"
+              href={searchPath}
+              className="mt-5 inline-flex min-h-10 items-center rounded-xl bg-[#142B45] px-5 text-sm font-semibold text-white transition hover:bg-[#203D5A]"
             >
-              Change search
+              Change Search
             </Link>
           </section>
+
         ) : isLoading ? (
+          /* Loading state */
           <div
             role="status"
-            className="flex min-h-56 items-center justify-center gap-3 rounded-2xl border border-[#DCE5EC] bg-white text-sm font-medium text-[#52677A]"
+            className="flex min-h-60 flex-col items-center justify-center rounded-2xl border border-[#DCE5EC] bg-white shadow-sm"
           >
             <LoaderCircle
-              aria-hidden="true"
-              size={20}
-              className="animate-spin text-[#35C77A] motion-reduce:animate-none"
+              size={34}
+              className="animate-spin text-[#35C77A]"
             />
-            Finding trains for this route…
+
+            <p className="mt-4 font-semibold text-[#142B45]">
+              Finding available trains...
+            </p>
+
+            <p className="mt-1 text-sm text-[#82909D]">
+              Please wait a moment.
+            </p>
           </div>
+
         ) : matchingResult?.error ? (
+          /* API error */
           <section
             role="alert"
-            className="rounded-2xl border border-rose-200 bg-white p-6"
+            className="rounded-2xl border border-rose-200 bg-white p-6 shadow-sm"
           >
-            <h2 className="text-lg font-semibold text-[#142B45]">
+            <h3 className="text-lg font-bold text-[#142B45]">
               Trains could not be loaded
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-[#52677A]">
+            </h3>
+
+            <p className="mt-2 text-sm text-[#667789]">
               {matchingResult.error}
             </p>
+
             {matchingResult.requiresLogin ? (
               <button
                 type="button"
                 onClick={() => router.push(loginHref)}
-                className="mt-5 inline-flex min-h-10 items-center justify-center rounded-lg bg-[#142B45] px-4 text-sm font-semibold text-white hover:bg-[#1D3B5B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35C77A]"
+                className="mt-5 inline-flex min-h-10 items-center rounded-xl bg-[#142B45] px-5 text-sm font-semibold text-white transition hover:bg-[#203D5A]"
               >
-                Sign in to continue
+                Sign In to Continue
               </button>
             ) : (
               <Link
-                href="/#search-form"
-                className="mt-5 inline-flex min-h-10 items-center justify-center rounded-lg bg-[#142B45] px-4 text-sm font-semibold text-white hover:bg-[#1D3B5B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35C77A]"
+                href={searchPath}
+                className="mt-5 inline-flex min-h-10 items-center rounded-xl bg-[#142B45] px-5 text-sm font-semibold text-white transition hover:bg-[#203D5A]"
               >
-                Change search
+                Try Again
               </Link>
             )}
           </section>
+
         ) : matchingResult?.trains?.length ? (
-          <section aria-label="Matching trains" className="space-y-4">
-            <p className="text-sm font-medium text-[#52677A]">
-              {matchingResult.trains.length}{" "}
-              {matchingResult.trains.length === 1 ? "train" : "trains"} found
-            </p>
-            {matchingResult.trains.map((train) => (
-              <TrainResultCard
-                key={train.id}
-                train={train}
-                from={from}
-                to={to}
-                date={date}
-              />
-            ))}
+          /* Train results */
+          <section aria-label="Matching trains">
+
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-[#142B45]">
+                  Matching Trains
+                </h3>
+                <p className="mt-1 text-sm text-[#82909D]">
+                  Select your preferred train.
+                </p>
+              </div>
+
+              <span className="inline-flex items-center gap-2 rounded-full border border-[#BFE8D0] bg-[#EAF8F0] px-4 py-2 text-sm font-bold text-[#208B53]">
+                <TrainFront size={16} />
+                {matchingResult.trains.length}{" "}
+                {matchingResult.trains.length === 1 ? "Train" : "Trains"} Found
+              </span>
+            </div>
+
+            <div className="space-y-5">
+              {matchingResult.trains.map((train) => (
+                <TrainResultCard
+                  key={train.id}
+                  train={train}
+                  from={from}
+                  to={to}
+                  date={date}
+                />
+              ))}
+            </div>
           </section>
+
         ) : (
+          /* Empty state */
           <section
             role="status"
-            className="rounded-2xl border border-[#DCE5EC] bg-white px-6 py-10 text-center"
+            className="rounded-2xl border border-[#DCE5EC] bg-white px-6 py-12 text-center shadow-sm"
           >
-            <span className="mx-auto grid size-12 place-items-center rounded-full bg-[#E8F7EF] text-[#208B53]">
-              <MapPin aria-hidden="true" size={21} />
+            <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-[#EAF8F0] text-[#208B53]">
+              <MapPin size={28} />
             </span>
-            <h2 className="mt-4 text-xl font-semibold text-[#142B45]">
-              No trains found for this route
-            </h2>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#667789]">
-              Try a different pair of stations. A train only appears when both
-              stations are listed in the correct travel order.
+
+            <h3 className="mt-5 text-xl font-bold text-[#142B45]">
+              No Trains Found
+            </h3>
+
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#718096]">
+              We couldn't find any trains for this route. Try another
+              departure or destination station.
             </p>
+
             <Link
-              href="/#search-form"
-              className="mt-5 inline-flex min-h-10 items-center justify-center rounded-lg bg-[#142B45] px-4 text-sm font-semibold text-white hover:bg-[#1D3B5B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35C77A]"
+              href={searchPath}
+              className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#142B45] px-6 text-sm font-bold text-white transition hover:bg-[#203D5A]"
             >
-              Change search
+              <Search size={16} />
+              Search Again
             </Link>
           </section>
         )}
       </div>
-    </main>
+    </section>
   )
 }

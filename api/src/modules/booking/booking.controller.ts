@@ -152,8 +152,46 @@ const getOperatorBookings = async (
   }
 };
 
+
+const getMyBookings = async (req: Request, res: Response) => {
+  try {
+    const session = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers),
+    });
+
+    if (!session?.user?.id) {
+      return res.status(401).send({
+        message: "Please login first.",
+      });
+    }
+
+    if (session.user.role !== "PASSENGER") {
+      return res.status(403).send({
+        message: "Passenger access required.",
+      });
+    }
+
+    const bookings = await bookingService.getMyBookings(
+      session.user.id,
+    );
+
+    return res.status(200).send({
+      message: "Your bookings retrieved successfully.",
+      data: bookings,
+    });
+  } catch (error) {
+    console.error("Get passenger bookings error:", error);
+
+    return res.status(500).send({
+      message: "Failed to retrieve your bookings.",
+    });
+  }
+};
+
+
 export default {
     createBooking,
     getOperatorBookingCount,
     getOperatorBookings,
+    getMyBookings,
 };

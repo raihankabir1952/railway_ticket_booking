@@ -5,6 +5,43 @@ import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "../../lib/auth.ts";
 import paymentService from "./payment.service.ts";
 
+
+const getMyPayments = async (req: Request, res: Response) => {
+  try {
+    const session = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers),
+    })
+
+    if (!session?.user?.id) {
+      return res.status(401).send({
+        message: "Please login first.",
+      })
+    }
+
+    if (session.user.role !== "PASSENGER") {
+      return res.status(403).send({
+        message: "Passenger access required.",
+      })
+    }
+
+    const payments = await paymentService.getMyPayments(
+      session.user.id,
+    )
+
+    return res.status(200).send({
+      message: "Your payment history retrieved successfully.",
+      data: payments,
+    })
+  } catch (error) {
+    console.error("Get passenger payments error:", error)
+
+    return res.status(500).send({
+      message: "Failed to retrieve payment history.",
+    })
+  }
+}
+
+
 const startPayment = async (req: Request, res: Response) => {
   try {
     // 1. Get logged-in user session
@@ -325,4 +362,5 @@ export default {
   cancelCallback,
   getAllPayments,
   getOperatorBookingSummary,
+  getMyPayments,
 };

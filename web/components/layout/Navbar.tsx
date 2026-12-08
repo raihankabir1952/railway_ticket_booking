@@ -24,6 +24,22 @@ export default function Navbar() {
   // Get logged-in user session
   const { data: session, isPending } = authClient.useSession()
 
+  // Get dashboard link according to user role
+  function getDashboardLink() {
+    switch (session?.user.role) {
+      case "ADMIN":
+        return "/dashboard/admin"
+      case "OPERATOR":
+        return "/dashboard/operator"
+      case "PASSENGER":
+        return "/dashboard/passenger"
+      default:
+        return null
+    }
+  }
+
+  const dashboardLink = getDashboardLink()
+
   function closeMenu() {
     setIsMenuOpen(false)
   }
@@ -44,7 +60,8 @@ export default function Navbar() {
 
   if (
     pathname.startsWith("/dashboard/admin") ||
-    pathname.startsWith("/dashboard/operator")
+    pathname.startsWith("/dashboard/operator") ||
+    pathname.startsWith("/dashboard/passenger")
   ) {
     return null
   }
@@ -93,19 +110,15 @@ export default function Navbar() {
           {!isPending && (
             session ? (
               <>
-                {(session.user.role === "ADMIN" ||
-                  session.user.role === "OPERATOR") && (
-                    <Link
-                      href={
-                        session.user.role === "ADMIN"
-                          ? "/dashboard/admin"
-                          : "/dashboard/operator"
-                      }
-                      className="rounded-full px-4 py-2.5 text-sm font-semibold text-[#142B45] transition-colors hover:bg-slate-100"
-                    >
-                      Dashboard
-                    </Link>
-                  )}
+                {dashboardLink && (
+                  <Link
+                    href={dashboardLink}
+                    className="rounded-full border-2 border-[#35C77A] bg-[#142B45] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#1b3859] hover:shadow-md"
+                  >
+                    Dashboard
+                  </Link>
+                )}
+
                 <span className="text-sm font-semibold text-[#142B45]">
                   Hi, {session.user.name}
                 </span>
@@ -192,15 +205,16 @@ export default function Navbar() {
             {!isPending && (
               session ? (
                 <div className="space-y-2">
-                  {session.user.role === "ADMIN" && (
+                  {dashboardLink && (
                     <Link
-                      href="/dashboard/admin"
+                      href={dashboardLink}
                       onClick={closeMenu}
-                      className="block rounded-xl px-4 py-3 text-sm font-semibold text-[#142B45] hover:bg-white"
+                      className="block rounded-xl border-2 border-[#35C77A] bg-[#142B45] px-4 py-3 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:bg-[#1b3859]"
                     >
                       Dashboard
                     </Link>
                   )}
+
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-semibold text-[#142B45]">
                       Hi, {session.user.name}

@@ -13,4 +13,9 @@ bookingRoutes.get(
   bookingController.getOperatorBookings,
 );
 
+bookingRoutes.get(
+  "/my-bookings",
+  bookingController.getMyBookings,
+);
+
 bookingRoutes.post("/", bookingController.createBooking);

@@ -1,6 +1,12 @@
 
 import Link from "next/link"
-import { ArrowRight, Clock3, TrainFront } from "lucide-react"
+import {
+  ArrowRight,
+  Clock3,
+  MapPin,
+  TrainFront,
+} from "lucide-react"
+
 import type { TrainSearchResult } from "@/types/train"
 
 interface TrainResultCardProps {
@@ -12,7 +18,7 @@ interface TrainResultCardProps {
 
 function formatTime(value: string | null): string {
   if (!value || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) {
-    return "Time not listed"
+    return "Not listed"
   }
 
   const [hours, minutes] = value.split(":").map(Number)
@@ -23,7 +29,7 @@ function formatTime(value: string | null): string {
 }
 
 function formatDuration(minutes: number | null): string {
-  if (minutes === null) return "Duration not available"
+  if (minutes === null) return "Duration unavailable"
 
   const hours = Math.floor(minutes / 60)
   const remainder = minutes % 60
@@ -60,85 +66,136 @@ export default function TrainResultCard({
     `&date=${encodeURIComponent(date)}`
 
   return (
-    <article className="overflow-hidden rounded-2xl border border-[#DCE5EC] bg-white shadow-[0_8px_24px_rgba(20,43,69,0.06)]">
-      <header className="flex flex-col gap-3 border-b border-[#E8EEF2] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+    <article className="group overflow-hidden rounded-2xl border border-violet-100 bg-white shadow-[0_4px_18px_rgba(79,70,229,0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-[0_12px_28px_rgba(79,70,229,0.10)]">
+
+      {/* Train header */}
+      <header className="flex flex-col gap-3 border-b border-violet-100 bg-gradient-to-r from-indigo-50 via-white to-violet-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#142B45] text-[#35C77A]">
-            <TrainFront aria-hidden="true" size={21} />
-          </span>
+          <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-indigo-600 text-white shadow-sm shadow-indigo-200">
+            <TrainFront size={21} />
+          </div>
 
           <div className="min-w-0">
-            <h2 className="truncate text-lg font-semibold tracking-tight text-[#142B45]">
+            <h3 className="truncate text-base font-bold text-slate-800">
               {train.name}
-            </h2>
-            <p className="mt-0.5 text-sm text-[#667789]">
-              Train {train.number}
+            </h3>
+
+            <p className="mt-0.5 text-xs font-medium text-slate-500">
+              Train No. {train.number}
             </p>
           </div>
         </div>
 
-        <p className="text-sm leading-6 text-[#667789]">
-          Full route:{" "}
-          <span className="font-medium text-[#142B45]">
-            {routeSummary}
-          </span>
-        </p>
+        <div className="flex min-w-0 items-start gap-2 rounded-lg border border-violet-100 bg-white/80 px-3 py-2 sm:max-w-[48%]">
+          <MapPin
+            size={15}
+            className="mt-0.5 shrink-0 text-violet-600"
+          />
+
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Full Route
+            </p>
+
+            <p className="mt-0.5 text-xs font-semibold leading-5 text-slate-600">
+              {routeSummary}
+            </p>
+          </div>
+        </div>
       </header>
 
-      <div className="grid gap-5 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:px-6">
-        <div>
-          <p className="text-xs font-semibold text-[#667789]">
-            BOARDING
+      {/* Journey information */}
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-5 sm:px-6">
+
+        {/* Departure */}
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Departure
           </p>
-          <h3 className="mt-1 text-lg font-semibold text-[#142B45]">
+
+          <p className="mt-1.5 text-xl font-extrabold tracking-tight text-slate-800 sm:text-2xl">
+            {formatTime(train.departureTime)}
+          </p>
+
+          <p className="mt-1 truncate text-sm font-semibold text-slate-600">
             {train.boardingStation}
-          </h3>
-          <p className="mt-1 text-sm text-[#667789]">
-            Departs {formatTime(train.departureTime)}
+          </p>
+
+          <p className="mt-0.5 text-[10px] text-slate-400">
+            Boarding Station
           </p>
         </div>
 
-        <div className="flex items-center gap-3 text-[#667789] sm:flex-col sm:gap-1">
-          <span className="hidden h-px w-16 bg-[#C7D7E1] sm:block" />
-
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-            <Clock3 aria-hidden="true" size={14} />
+        {/* Duration */}
+        <div className="flex min-w-0 flex-col items-center gap-2">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-violet-50 px-2.5 py-1 text-[10px] font-bold text-violet-700 sm:text-xs">
+            <Clock3 size={12} />
             {formatDuration(train.journeyDurationMinutes)}
           </span>
 
-          <span className="h-px flex-1 bg-[#C7D7E1] sm:hidden" />
-          <span className="hidden h-px w-16 bg-[#C7D7E1] sm:block" />
+          <div className="relative flex w-full items-center">
+            <span className="h-[2px] w-full rounded-full bg-violet-200" />
+
+            <span className="absolute left-0 size-2 rounded-full bg-indigo-500" />
+
+            <span className="absolute right-0 size-2 rounded-full bg-violet-600" />
+
+            <TrainFront
+              size={16}
+              className="absolute left-1/2 -translate-x-1/2 bg-white px-0.5 text-indigo-600"
+            />
+          </div>
+
+          <p className="hidden text-[9px] font-semibold uppercase tracking-wider text-slate-400 sm:block">
+            Journey
+          </p>
         </div>
 
-        <div className="sm:text-right">
-          <p className="text-xs font-semibold text-[#667789]">
-            ARRIVAL
+        {/* Arrival */}
+        <div className="min-w-0 text-right">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Arrival
           </p>
-          <h3 className="mt-1 text-lg font-semibold text-[#142B45]">
+
+          <p className="mt-1.5 text-xl font-extrabold tracking-tight text-slate-800 sm:text-2xl">
+            {formatTime(train.arrivalTime)}
+          </p>
+
+          <p className="mt-1 truncate text-sm font-semibold text-slate-600">
             {train.destinationStation}
-          </h3>
-          <p className="mt-1 text-sm text-[#667789]">
-            Arrives {formatTime(train.arrivalTime)}
+          </p>
+
+          <p className="mt-0.5 text-[10px] text-slate-400">
+            Destination Station
           </p>
         </div>
       </div>
 
-      <footer className="flex flex-col gap-4 border-t border-[#E8EEF2] bg-[#F8FAFB] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      {/* Fare and action */}
+      <footer className="flex flex-col gap-3 border-t border-violet-100 bg-[#FAF9FF] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div>
-          <p className="text-xs font-medium text-[#667789]">
-            Fare for this journey
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            Journey Fare
           </p>
-          <p className="mt-0.5 text-xl font-semibold text-[#142B45]">
+
+          <p className="mt-0.5 text-xl font-extrabold tracking-tight text-indigo-700">
             {formatFare(train.fare.amountMinor)}
+          </p>
+
+          <p className="text-[10px] text-slate-400">
+            Per ticket
           </p>
         </div>
 
         <Link
           href={detailsUrl}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#142B45] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#1D3B5B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35C77A]"
+          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-xs font-bold text-white shadow-sm shadow-indigo-200 transition-all hover:bg-violet-700 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500"
         >
           View Details
-          <ArrowRight aria-hidden="true" size={16} />
+          <ArrowRight
+            size={15}
+            className="transition-transform group-hover:translate-x-1"
+          />
         </Link>
       </footer>
     </article>
