@@ -6,6 +6,7 @@ import { stationRouter } from "../modules/station/station.route.ts";
 import { userRouter } from "../modules/users/user.routes.ts";
 import { bookingRoutes } from "../modules/booking/booking.routes.ts";
 import { stationRequestRouter } from "../modules/station-request/station-request.routes.ts";
+import aiModule from "../modules/ai/ai.module.ts";
 
 const router = Router();
 
@@ -16,5 +17,7 @@ router.use('/stations', stationRouter)
 router.use('/users', userRouter)
 router.use('/bookings', bookingRoutes)
 router.use("/station-requests", stationRequestRouter);
+//ai
+router.use("/ai", aiModule);
 
 export default router;

@@ -4,8 +4,9 @@ import { Geist, Geist_Mono } from "next/font/google"
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import Navbar from "@/components/layout/Navbar"
+import AiChatbot from "@/components/ai/AiChatbot"
 import { cn } from "@/lib/utils"
-import { Toaster } from "sonner";
+import { Toaster } from "sonner"
 
 const geist = Geist({
   subsets: ["latin"],
@@ -47,6 +48,9 @@ export default function RootLayout({
         >
           <Navbar />
           {children}
+
+          <AiChatbot />
+
           <Toaster
             position="top-center"
             richColors
