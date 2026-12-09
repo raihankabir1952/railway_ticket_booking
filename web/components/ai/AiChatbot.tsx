@@ -54,6 +54,11 @@ export default function AiChatbot() {
 
     if (!trimmedMessage || isLoading) return
 
+    const history = messages.slice(1).map((item) => ({
+      role: item.role,
+      content: item.content,
+    }))
+
     const userMessage: ChatMessage = {
       id: Date.now(),
       role: "user",
@@ -73,6 +78,7 @@ export default function AiChatbot() {
         credentials: "include",
         body: JSON.stringify({
           message: trimmedMessage,
+          history,
         }),
       })
 

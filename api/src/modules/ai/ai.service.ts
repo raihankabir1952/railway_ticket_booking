@@ -1,10 +1,29 @@
 
 import { gemini } from "../../config/gemini.ts";
 
-const generateAiReply = async (message: string) => {
+interface ChatHistoryMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+const generateAiReply = async (
+  message: string,
+  history: ChatHistoryMessage[] = []
+) => {
+  const contents = [
+    ...history.map((item) => ({
+      role: item.role === "assistant" ? "model" : "user",
+      parts: [{ text: item.content }],
+    })),
+    {
+      role: "user",
+      parts: [{ text: message }],
+    },
+  ];
+
   const response = await gemini.models.generateContent({
     model: "gemini-3.5-flash-lite",
-    contents: message,
+    contents,
     config: {
       systemInstruction: `
         You are RailWay Assistant, the official AI assistant for the RailWay Ticket Booking platform.

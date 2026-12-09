@@ -4,7 +4,7 @@ import { generateAiReply } from "./ai.service.ts";
 
 const chatWithAi = async (req: Request, res: Response) => {
   try {
-    const { message } = req.body;
+    const { message, history = [] } = req.body;
 
     if (!message || typeof message !== "string" || !message.trim()) {
       return res.status(400).json({
@@ -13,7 +13,14 @@ const chatWithAi = async (req: Request, res: Response) => {
       });
     }
 
-    const reply = await generateAiReply(message.trim());
+    if (!Array.isArray(history)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid conversation history.",
+      });
+    }
+
+    const reply = await generateAiReply(message.trim(), history);
 
     return res.status(200).json({
       success: true,
