@@ -28,8 +28,6 @@ type CreateBookingResult =
     | { status: "invalid-route" }
     | { status: "not-enough-seats" };
 
-
-
 //book a train ticket for a passenger
 const createBooking = async (
     input: CreateBookingInput,

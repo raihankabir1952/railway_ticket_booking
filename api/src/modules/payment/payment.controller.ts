@@ -326,6 +326,102 @@ const getOperatorBookingSummary = async (
     });
   }
 };
+
+const getOperatorDashboardAnalytics = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const session = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers),
+    });
+
+    if (!session?.user?.id) {
+      return res.status(401).send({
+        message: "Please login first.",
+      });
+    }
+
+    if (session.user.role !== "OPERATOR") {
+      return res.status(403).send({
+        message: "Operator access required.",
+      });
+    }
+
+    const operatorId = session.user.id;
+
+    const [summary, monthlySummary, topRevenueTrains] =
+      await Promise.all([
+        paymentService.getOperatorBookingSummary(operatorId),
+        paymentService.getOperatorMonthlySummary(operatorId),
+        paymentService.getOperatorTopRevenueTrains(operatorId),
+      ]);
+
+    return res.status(200).send({
+      message: "Operator dashboard analytics retrieved successfully.",
+      data: {
+        summary,
+        monthlySummary,
+        topRevenueTrains,
+      },
+    });
+  } catch (error) {
+    console.error("Operator dashboard analytics error:", error);
+
+    return res.status(500).send({
+      message: "Failed to load operator dashboard analytics.",
+    });
+  }
+};
+
+const getAdminDashboardAnalytics = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const session = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers),
+    });
+
+    if (!session?.user?.id) {
+      return res.status(401).send({
+        message: "Please login first.",
+      });
+    }
+
+    if (session.user.role !== "ADMIN") {
+      return res.status(403).send({
+        message: "Admin access required.",
+      });
+    }
+
+    const [
+      summary,
+      monthlySummary,
+      topRevenueTrains,
+    ] = await Promise.all([
+      paymentService.getAdminDashboardSummary(),
+      paymentService.getAdminMonthlySummary(),
+      paymentService.getAdminTopRevenueTrains(),
+    ]);
+
+    return res.status(200).send({
+      message: "Admin dashboard analytics retrieved successfully.",
+      data: {
+        summary,
+        monthlySummary,
+        topRevenueTrains,
+      },
+    });
+  } catch (error) {
+    console.error("Admin dashboard analytics error:", error);
+
+    return res.status(500).send({
+      message: "Failed to load admin dashboard analytics.",
+    });
+  }
+};
+
 //get all payment
 const getAllPayments = async (req: Request, res: Response) => {
   try {
@@ -351,4 +447,6 @@ export default {
   getAllPayments,
   getOperatorBookingSummary,
   getMyPayments,
+  getOperatorDashboardAnalytics,
+  getAdminDashboardAnalytics,
 };

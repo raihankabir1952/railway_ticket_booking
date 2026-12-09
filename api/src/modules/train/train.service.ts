@@ -175,7 +175,6 @@ function nonEmptyString(value: unknown): string | null {
   return trimmedValue.length > 0 ? trimmedValue : null;
 }
 
-
 function validateTrainUpdateInput(
   body: unknown,
 ):

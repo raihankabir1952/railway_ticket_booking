@@ -12,3 +12,11 @@ paymentRoutes.get(
   "/operator/booking-summary",
   paymentController.getOperatorBookingSummary,
 );
+paymentRoutes.get(
+  "/operator/dashboard-analytics",
+  paymentController.getOperatorDashboardAnalytics,
+);
+paymentRoutes.get(
+  "/admin/dashboard-analytics",
+  paymentController.getAdminDashboardAnalytics,
+);

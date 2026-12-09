@@ -201,6 +201,53 @@ export async function getOperatorBookingSummary(
   return payload.data;
 }
 
+export interface OperatorMonthlySummary {
+  month: string;
+  totalBookings: number;
+  totalRevenueMinor: number;
+}
+
+export interface OperatorTopRevenueTrain {
+  trainId: string;
+  trainName: string;
+  trainNumber: string;
+  totalBookings: number;
+  ticketsSold: number;
+  totalRevenueMinor: number;
+}
+
+export interface OperatorDashboardAnalytics {
+  summary: OperatorBookingSummary;
+  monthlySummary: OperatorMonthlySummary[];
+  topRevenueTrains: OperatorTopRevenueTrain[];
+}
+
+export async function getOperatorDashboardAnalytics(
+  signal?: AbortSignal,
+): Promise<OperatorDashboardAnalytics> {
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/payments/operator/dashboard-analytics`,
+    {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      signal,
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await getApiError(response));
+  }
+
+  const payload: {
+    message: string;
+    data: OperatorDashboardAnalytics;
+  } = await response.json();
+
+  return payload.data;
+}
+
+
 export interface OperatorBooking {
   id: string;
   passengerId: string;
