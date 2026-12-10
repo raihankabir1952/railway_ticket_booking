@@ -20,7 +20,14 @@ const chatWithAi = async (req: Request, res: Response) => {
       });
     }
 
-    const reply = await generateAiReply(message.trim(), history);
+    // Get authenticated user information from middleware
+    const aiUser = res.locals.aiUser;
+
+    const reply = await generateAiReply(
+      message.trim(),
+      history,
+      aiUser
+    );
 
     return res.status(200).json({
       success: true,
