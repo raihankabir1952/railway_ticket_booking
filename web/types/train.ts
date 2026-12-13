@@ -94,3 +94,24 @@ export interface PublicTrainDetails extends TrainDetails {
   status: "ACTIVE"
   route: TrainRoutePoint[]
 }
+
+// Public catalog listing item. Owners, counters and internal fields are not
+// exposed by the API.
+export interface PublicTrainSummary {
+  id: string
+  name: string
+  number: string
+  origin: string
+  destination: string
+  departureTime: string
+  arrivalTime: string
+  fare: {
+    amountMinor: number
+    currency: "BDT"
+  }
+  capacity: number
+  remainingSeats: number
+  status: "ACTIVE"
+  offDays?: TrainOffDay[]
+  advisory: true
+}

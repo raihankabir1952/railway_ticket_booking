@@ -67,7 +67,7 @@ export default function Navbar() {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[#142B45]/10 bg-white/95 shadow-[0_8px_24px_rgba(20,43,69,0.06)] backdrop-blur">
+    <header className="sticky top-0 z-50 border-b border-[#142B45]/10 bg-[#E8F5EE]/95 shadow-[0_8px_24px_rgba(20,43,69,0.06)] backdrop-blur">
       <div aria-hidden="true" className="h-[3px] bg-[#35C77A]" />
 
       <div className="mx-auto flex h-[82px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">

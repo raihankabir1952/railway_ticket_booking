@@ -1,5 +1,6 @@
 import type {
   PublicTrainDetails,
+  PublicTrainSummary,
   Train,
   TrainDetails,
   TrainRoutePoint,
@@ -253,6 +254,85 @@ export class TrainApiError extends Error {
     super(message)
     this.name = "TrainApiError"
   }
+}
+
+export interface PublicTrainsOptions {
+  page?: number
+  limit?: number
+  origin?: string
+  destination?: string
+}
+
+function isPublicTrainSummary(value: unknown): value is PublicTrainSummary {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    typeof value.name === "string" &&
+    typeof value.number === "string" &&
+    typeof value.origin === "string" &&
+    typeof value.destination === "string" &&
+    typeof value.departureTime === "string" &&
+    typeof value.arrivalTime === "string" &&
+    isRecord(value.fare) &&
+    typeof value.fare.amountMinor === "number" &&
+    value.fare.currency === "BDT" &&
+    typeof value.capacity === "number" &&
+    typeof value.remainingSeats === "number" &&
+    value.status === "ACTIVE" &&
+    value.advisory === true &&
+    (value.offDays === undefined ||
+      (Array.isArray(value.offDays) &&
+        value.offDays.every((day) => typeof day === "string")))
+  )
+}
+
+// Public: browse active trains with advisory seat counts. No session needed.
+export async function getPublicTrains(
+  options: PublicTrainsOptions = {},
+  signal?: AbortSignal,
+): Promise<Paginated<PublicTrainSummary>> {
+  const params = pageParams(options.page ?? 1, options.limit)
+
+  if (options.origin?.trim()) {
+    params.set("origin", options.origin.trim())
+  }
+
+  if (options.destination?.trim()) {
+    params.set("destination", options.destination.trim())
+  }
+
+  const response = await fetch(
+    `${trainsEndpoint}?${params.toString()}`,
+    {
+      cache: "no-store",
+      credentials: "include",
+      signal,
+    },
+  )
+
+  if (!response.ok) {
+    throw new Error(await getErrorMessage(response, "trains"))
+  }
+
+  let payload: unknown
+
+  try {
+    payload = await response.json()
+  } catch {
+    throw new Error("The trains service returned invalid JSON.")
+  }
+
+  const pagination = isRecord(payload) ? payload.pagination : undefined
+
+  if (
+    !isRecord(payload) ||
+    !Array.isArray(payload.data) ||
+    !payload.data.every(isPublicTrainSummary)
+  ) {
+    throw new Error("The trains service returned data in an unexpected format.")
+  }
+
+  return toPaginated(payload.data, pagination)
 }
 
 export async function searchTrains(

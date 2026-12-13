@@ -557,19 +557,35 @@ function validateCreateTrainInput(body: unknown): ValidationResult {
 }
 
 
+export interface PublicTrainsQuery extends PaginationParams {
+  origin?: string;
+  destination?: string;
+}
+
 const loadAllTrains = async (
-  params: PaginationParams,
+  params: PublicTrainsQuery,
 ): Promise<{ trains: Train[]; total: number }> => {
-  const { page, limit } = params;
+  const { page, limit, origin, destination } = params;
+
+  // Public catalog: only trains that are currently bookable are listed.
+  const query: Filter<Train> = { status: "ACTIVE" };
+
+  if (origin) {
+    query.origin = new RegExp(`^${escapeRegex(origin)}$`, "i");
+  }
+
+  if (destination) {
+    query.destination = new RegExp(`^${escapeRegex(destination)}$`, "i");
+  }
 
   const [trains, total] = await Promise.all([
     trainCollection
-      .find()
+      .find(query)
       .sort({ createdAt: -1, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .toArray(),
-    trainCollection.countDocuments(),
+    trainCollection.countDocuments(query),
   ]);
 
   return { trains, total };

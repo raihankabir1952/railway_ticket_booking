@@ -71,6 +71,25 @@ const TRAIN_OFF_DAYS: TrainOffDay[] = [
   "FRIDAY",
 ];
 
+function toPublicTrainSummary(train: Train) {
+  // Public catalog projection: never expose ownership or raw counters.
+  return {
+    id: train._id,
+    name: train.name,
+    number: train.number,
+    origin: train.origin,
+    destination: train.destination,
+    departureTime: train.departureTime,
+    arrivalTime: train.arrivalTime,
+    fare: train.fare,
+    capacity: train.capacity,
+    remainingSeats: train.capacity - train.confirmedCount,
+    status: train.status,
+    offDays: train.offDays ?? [],
+    advisory: true as const,
+  };
+}
+
 const getAllTrains = async (req: Request, res: Response) => {
   const pagination = parsePagination(req.query);
 
@@ -79,12 +98,32 @@ const getAllTrains = async (req: Request, res: Response) => {
     return;
   }
 
-  const { trains, total } = await trainServices.loadAllTrains(
-    pagination.params,
-  );
+  const rawOrigin = req.query.origin;
+  const rawDestination = req.query.destination;
+
+  if (rawOrigin !== undefined && typeof rawOrigin !== "string") {
+    sendValidationError(res, "origin must be a single station name.");
+    return;
+  }
+
+  if (rawDestination !== undefined && typeof rawDestination !== "string") {
+    sendValidationError(res, "destination must be a single station name.");
+    return;
+  }
+
+  const origin =
+    typeof rawOrigin === "string" ? rawOrigin.trim() : "";
+  const destination =
+    typeof rawDestination === "string" ? rawDestination.trim() : "";
+
+  const { trains, total } = await trainServices.loadAllTrains({
+    ...pagination.params,
+    ...(origin ? { origin } : {}),
+    ...(destination ? { destination } : {}),
+  });
 
   res.send({
-    data: trains,
+    data: trains.map(toPublicTrainSummary),
     pagination: buildPaginationMeta(
       pagination.params.page,
       pagination.params.limit,

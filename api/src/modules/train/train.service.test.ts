@@ -523,6 +523,53 @@ test("filters an Operator's schedules and summarises the operating day", async (
   });
 });
 
+test("lists only active trains and applies optional route filters", async (t) => {
+  const cursor = trainCollection.find({});
+  const find = t.mock.method(trainCollection, "find", () => cursor);
+  t.mock.method(cursor, "sort", () => cursor);
+  const skip = t.mock.method(cursor, "skip", () => cursor);
+  t.mock.method(cursor, "limit", () => cursor);
+  t.mock.method(cursor, "toArray", async () => [makeTrain()]);
+  const countDocuments = t.mock.method(
+    trainCollection,
+    "countDocuments",
+    async () => 1,
+  );
+
+  const result = await trainServices.loadAllTrains({
+    page: 2,
+    limit: 5,
+    origin: "Dhaka",
+    destination: "Chattogram",
+  });
+
+  const filteredQuery = find.mock.calls[0]?.arguments[0] as {
+    status?: string;
+    origin?: RegExp;
+    destination?: RegExp;
+  };
+
+  assert.equal(filteredQuery.status, "ACTIVE");
+  assert.equal(filteredQuery.origin?.source, "^Dhaka$");
+  assert.equal(filteredQuery.origin?.flags, "i");
+  assert.equal(filteredQuery.destination?.source, "^Chattogram$");
+  assert.equal(filteredQuery.destination?.flags, "i");
+  assert.deepEqual(countDocuments.mock.calls[0]?.arguments[0], filteredQuery);
+  assert.equal(skip.mock.calls[0]?.arguments[0], 5);
+  assert.equal(result.total, 1);
+  assert.equal(result.trains[0]?._id, trainId);
+
+  await trainServices.loadAllTrains({ page: 1, limit: 10 });
+
+  const unfilteredQuery = find.mock.calls[1]?.arguments[0] as {
+    status?: string;
+    origin?: unknown;
+    destination?: unknown;
+  };
+
+  assert.deepEqual(unfilteredQuery, { status: "ACTIVE" });
+});
+
 test("creates an Operator train with requested capacity and session ownership", async (t) => {
   const insertOne = t.mock.method(
     trainCollection,
