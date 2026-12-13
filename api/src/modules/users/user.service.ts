@@ -1,4 +1,5 @@
 import { ObjectId } from "mongodb";
+import type { PaginationParams } from "../../lib/pagination.ts";
 import { userCollection, type User, type UserRole } from "./user.model.ts";
 
 export type ChangeUserRoleResult =
@@ -9,10 +10,22 @@ export type ChangeUserRoleResult =
   | { status: "not-found" }
   | { status: "database-failure" };
 
-const loadAllUsers = async (): Promise<User[]> => {
-  const users = await userCollection.find().toArray();
+const loadUsersPage = async (
+  params: PaginationParams,
+): Promise<{ users: User[]; total: number }> => {
+  const { page, limit } = params;
 
-  return users;
+  const [users, total] = await Promise.all([
+    userCollection
+      .find()
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .toArray(),
+    userCollection.countDocuments(),
+  ]);
+
+  return { users, total };
 };
 
 function isUserRole(role: unknown): role is UserRole {
@@ -60,6 +73,6 @@ const changeUserRole = async (
 };
 
 export default {
-  loadAllUsers,
+  loadUsersPage,
   changeUserRole,
 };

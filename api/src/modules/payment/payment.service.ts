@@ -210,41 +210,106 @@ const startPayment = async (input: StartPaymentInput) => {
 };
 
 
-const getMyPayments = async (passengerId: string) => {
+const getMyPayments = async (
+  passengerId: string,
+  page: number,
+  limit: number,
+) => {
   // 1. Find passenger bookings
   const bookings = await bookingCollection
-    .find({ passengerId })
-    .sort({ createdAt: -1 })
+    .find({ passengerId }, { projection: { _id: 1 } })
     .toArray()
 
-  if (bookings.length === 0) return []
-
-  // 2. Find payments of those bookings
   const bookingIds = bookings.map((booking) => booking._id)
 
+  if (bookingIds.length === 0) {
+    return {
+      items: [],
+      total: 0,
+      summary: {
+        successfulCount: 0,
+        successfulAmountMinor: 0,
+      },
+    }
+  }
+
+  const paymentFilter = { bookingId: { $in: bookingIds } }
+
+  // 2. Count the whole history and summarise successful payments across it,
+  // so the page itself can stay small without skewing the totals.
+  const [total, summaryRows] = await Promise.all([
+    paymentsCollection.countDocuments(paymentFilter),
+    paymentsCollection
+      .aggregate<{
+        _id: null
+        successfulCount: number
+        successfulAmountMinor: Long
+      }>([
+        {
+          $match: {
+            ...paymentFilter,
+            status: "SUCCEEDED",
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            successfulCount: { $sum: 1 },
+            successfulAmountMinor: {
+              $sum: "$amount.amountMinor",
+            },
+          },
+        },
+      ])
+      .toArray(),
+  ])
+
+  const summary = {
+    successfulCount: summaryRows[0]?.successfulCount ?? 0,
+    successfulAmountMinor: Number(
+      summaryRows[0]?.successfulAmountMinor ?? 0,
+    ),
+  }
+
+  if (total === 0) {
+    return { items: [], total, summary }
+  }
+
+  // 3. Read one page of payments of those bookings
   const payments = await paymentsCollection
-    .find({ bookingId: { $in: bookingIds } })
-    .sort({ createdAt: -1 })
+    .find(paymentFilter)
+    .sort({ createdAt: -1, _id: -1 })
+    .skip((page - 1) * limit)
+    .limit(limit)
     .toArray()
 
-  // 3. Find related trains
-  const trainIds = [...new Set(bookings.map((booking) => booking.trainId))]
+  // 4. Find related bookings for this page
+  const pageBookingIds = payments.map((payment) => payment.bookingId)
+
+  const pageBookings = await bookingCollection
+    .find({ _id: { $in: pageBookingIds } })
+    .toArray()
+
+  // 5. Find related trains
+  const trainIds = [
+    ...new Set(pageBookings.map((booking) => booking.trainId)),
+  ]
 
   const trains = await trainCollection
     .find({ _id: { $in: trainIds } })
     .toArray()
 
-  // 4. Create lookup maps
+  // 6. Create lookup maps
   const bookingMap = new Map(
-    bookings.map((booking) => [booking._id.toString(), booking]),
+    pageBookings.map((booking) => [booking._id.toString(), booking]),
   )
 
   const trainMap = new Map(
     trains.map((train) => [train._id.toString(), train]),
   )
 
-  // 5. Return payment history
-  return payments.map((payment) => {
+  // 7. Return payment history
+  const items = payments.map((payment) => {
     const booking = bookingMap.get(payment.bookingId.toString())
     const train = booking
       ? trainMap.get(booking.trainId.toString())
@@ -266,6 +331,8 @@ const getMyPayments = async (passengerId: string) => {
       paymentDate: payment.createdAt,
     }
   })
+
+  return { items, total, summary }
 }
 
 

@@ -19,6 +19,8 @@ import {
   getDhakaToday,
   isCalendarDate,
 } from "@/lib/dates"
+import { Pagination } from "@/components/ui/pagination"
+import type { PaginationMeta } from "@/types/pagination"
 import type { TrainSearchResult } from "@/types/train"
 import TrainResultCard from "./TrainResultCard"
 
@@ -60,21 +62,44 @@ export default function TrainSearchResults({
   const validationMessage = validateSearch(from, to, date)
   const searchKey = `${from}\u0000${to}\u0000${date}`
 
+  const [page, setPage] = useState(1)
+
   const [result, setResult] = useState<{
     key: string
     trains?: TrainSearchResult[]
+    pagination?: PaginationMeta
     error?: string
     requiresLogin?: boolean
   }>()
+
+  // A new search always starts on the first page. This runs during render so
+  // the effect below never requests the previous page for a new search.
+  const [lastSearchKey, setLastSearchKey] = useState(searchKey)
+
+  if (lastSearchKey !== searchKey) {
+    setLastSearchKey(searchKey)
+    if (page !== 1) setPage(1)
+  }
+
+  // Identifies the response matching the current search *and* page, so a
+  // stale page is never rendered as if it were fresh.
+  const resultKey = `${searchKey}::${page}`
 
   useEffect(() => {
     if (validationMessage) return
 
     const controller = new AbortController()
 
-    searchTrains(from, to, date, controller.signal)
-      .then((trains) => {
-        setResult({ key: searchKey, trains })
+    searchTrains(from, to, date, { page }, controller.signal)
+      .then(({ items, pagination }) => {
+        // The requested page no longer exists; step back instead of showing
+        // an empty page.
+        if (items.length === 0 && page > 1) {
+          setPage(page - 1)
+          return
+        }
+
+        setResult({ key: resultKey, trains: items, pagination })
       })
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === "AbortError") return
@@ -83,7 +108,7 @@ export default function TrainSearchResults({
           error instanceof TrainApiError && error.status === 401
 
         setResult({
-          key: searchKey,
+          key: resultKey,
           error: requiresLogin
             ? "Sign in to search for trains."
             : error instanceof Error
@@ -94,13 +119,13 @@ export default function TrainSearchResults({
       })
 
     return () => controller.abort()
-  }, [date, from, searchKey, to, validationMessage])
+  }, [date, from, page, resultKey, searchKey, to, validationMessage])
 
   const isLoading =
-    !validationMessage && result?.key !== searchKey
+    !validationMessage && result?.key !== resultKey
 
   const matchingResult =
-    result?.key === searchKey ? result : undefined
+    result?.key === resultKey ? result : undefined
 
   const searchPath = dashboardMode
     ? "/dashboard/passenger/search-trains"
@@ -273,8 +298,13 @@ export default function TrainSearchResults({
 
               <span className="inline-flex items-center gap-2 rounded-full border border-[#BFE8D0] bg-[#EAF8F0] px-4 py-2 text-sm font-bold text-[#208B53]">
                 <TrainFront size={16} />
-                {matchingResult.trains.length}{" "}
-                {matchingResult.trains.length === 1 ? "Train" : "Trains"} Found
+                {matchingResult.pagination?.total ??
+                  matchingResult.trains.length}{" "}
+                {(matchingResult.pagination?.total ??
+                  matchingResult.trains.length) === 1
+                  ? "Train"
+                  : "Trains"}{" "}
+                Found
               </span>
             </div>
 
@@ -289,6 +319,19 @@ export default function TrainSearchResults({
                 />
               ))}
             </div>
+
+            {matchingResult.pagination &&
+              matchingResult.pagination.totalPages > 1 && (
+                <div className="mt-6">
+                  <Pagination
+                    page={page}
+                    totalPages={matchingResult.pagination.totalPages}
+                    onPageChange={(nextPage) => {
+                      if (nextPage !== page) setPage(nextPage)
+                    }}
+                  />
+                </div>
+              )}
           </section>
 
         ) : (

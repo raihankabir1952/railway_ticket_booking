@@ -1,5 +1,6 @@
 
 import { ObjectId } from "mongodb";
+import type { PaginationParams } from "../../lib/pagination.ts";
 import { stationCollection } from "../station/station.model.ts";
 import {
     stationRequestCollection,
@@ -72,11 +73,23 @@ const validateRequestInput = (
     return { status: "valid", value };
 };
 
-const loadAllStationRequests = async (): Promise<StationRequest[]> => {
-    return stationRequestCollection
-        .find()
-        .sort({ createdAt: -1 })
-        .toArray();
+// Admin list endpoint: one page of requests (newest first) plus the total.
+const loadStationRequestsPage = async (
+    params: PaginationParams,
+): Promise<{ requests: StationRequest[]; total: number }> => {
+    const { page, limit } = params;
+
+    const [requests, total] = await Promise.all([
+        stationRequestCollection
+            .find()
+            .sort({ createdAt: -1, _id: -1 })
+            .skip((page - 1) * limit)
+            .limit(limit)
+            .toArray(),
+        stationRequestCollection.countDocuments(),
+    ]);
+
+    return { requests, total };
 };
 
 
@@ -274,7 +287,7 @@ const rejectStationRequest = async (
 
 export default {
     createStationRequest,
-    loadAllStationRequests,
+    loadStationRequestsPage,
     approveStationRequest,
     rejectStationRequest,
     

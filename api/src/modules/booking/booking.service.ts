@@ -1,5 +1,5 @@
 
-import { ObjectId } from "mongodb";
+import { ObjectId, type Filter } from "mongodb";
 import { client } from "../../config/db.ts";
 import { trainCollection } from "../train/train.model.ts";
 import { stationCollection } from "../station/station.model.ts";
@@ -9,6 +9,7 @@ import {
     bookingCollection,
     bookingLocksCollection,
     type Booking,
+    type BookingStatus,
 } from "./booking.model.ts";
 
 interface CreateBookingInput {
@@ -331,170 +332,315 @@ const getOperatorBookingCount = async (
     });
 };
 
-// Get all bookings for an operator's trains
-const getOperatorBookings = async (operatorId: string) => {
-  // 1. Find operator's trains
-  const trains = await trainCollection
-    .find({ operatorId })
-    .toArray();
+export interface OperatorBookingsQuery {
+    page: number;
+    limit: number;
+    search?: string;
+    status?: BookingStatus;
+}
 
-  const trainIds = trains.map((train) => train._id);
+function escapeRegExp(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
-  if (trainIds.length === 0) {
-    return [];
-  }
+// Get one page of bookings for an operator's trains, with optional
+// server-side search (passenger, train, or station) and status filters.
+const getOperatorBookings = async (
+    operatorId: string,
+    query: OperatorBookingsQuery,
+) => {
+    const { page, limit, search, status } = query;
 
-  // 2. Find bookings
-  const bookings = await bookingCollection
-    .find({ trainId: { $in: trainIds } })
-    .sort({ createdAt: -1 })
-    .toArray();
+    // 1. Find operator's trains (also used for search matching and display)
+    const trains = await trainCollection
+        .find({ operatorId })
+        .toArray();
 
-  if (bookings.length === 0) {
-    return [];
-  }
+    const trainIds = trains.map((train) => train._id);
 
-  // 3. Find passengers
-  const passengerIds = [
-    ...new Set(bookings.map((booking) => booking.passengerId)),
-  ]
-    .filter((id) => ObjectId.isValid(id))
-    .map((id) => new ObjectId(id));
-
-  const passengers = await userCollection
-    .find({ _id: { $in: passengerIds } })
-    .toArray();
-
-  // 4. Find payments
-  const bookingIds = bookings.map((booking) => booking._id);
-
-  const payments = await paymentsCollection
-    .find({ bookingId: { $in: bookingIds } })
-    .sort({ createdAt: -1 })
-    .toArray();
-
-  // 5. Create lookup maps
-  const passengerMap = new Map(
-    passengers.map((passenger) => [
-      passenger._id.toString(),
-      passenger.name,
-    ]),
-  );
-
-  const trainMap = new Map(
-    trains.map((train) => [
-      train._id,
-      {
-        name: train.name,
-        number: train.number,
-      },
-    ]),
-  );
-
-  const paymentMap = new Map<string, (typeof payments)[number]>();
-
-  payments.forEach((payment) => {
-    const bookingId = payment.bookingId.toString();
-
-    if (!paymentMap.has(bookingId)) {
-      paymentMap.set(bookingId, payment);
+    if (trainIds.length === 0) {
+        return { items: [], total: 0 };
     }
-  });
 
-  // 6. Return booking details
-  return bookings.map((booking) => {
-    const train = trainMap.get(booking.trainId);
-    const payment = paymentMap.get(booking._id.toString());
+    const filter: Filter<Booking> = { trainId: { $in: trainIds } };
 
+    if (status) {
+        filter.status = status;
+    }
+
+    const trimmedSearch = search?.trim();
+
+    if (trimmedSearch) {
+        const pattern = {
+            $regex: escapeRegExp(trimmedSearch),
+            $options: "i",
+        };
+
+        const normalizedSearch = trimmedSearch.toLowerCase();
+
+        const matchingTrainIds = trains
+            .filter(
+                (train) =>
+                    train.name.toLowerCase().includes(normalizedSearch) ||
+                    train.number.toLowerCase().includes(normalizedSearch),
+            )
+            .map((train) => train._id);
+
+        const matchingPassengers = await userCollection
+            .find({ name: pattern }, { projection: { _id: 1 } })
+            .toArray();
+
+        filter.$or = [
+            { fromStationName: pattern },
+            { toStationName: pattern },
+            { trainId: { $in: matchingTrainIds } },
+            {
+                passengerId: {
+                    $in: matchingPassengers.map((passenger) =>
+                        passenger._id.toString(),
+                    ),
+                },
+            },
+        ];
+    }
+
+    // 2. Find one page of bookings plus the filtered total
+    const [total, bookings] = await Promise.all([
+        bookingCollection.countDocuments(filter),
+        bookingCollection
+            .find(filter)
+            .sort({ createdAt: -1, _id: -1 })
+            .skip((page - 1) * limit)
+            .limit(limit)
+            .toArray(),
+    ]);
+
+    if (bookings.length === 0) {
+        return { items: [], total };
+    }
+
+    // 3. Find passengers for the page's bookings
+    const passengerIds = [
+        ...new Set(bookings.map((booking) => booking.passengerId)),
+    ]
+        .filter((id) => ObjectId.isValid(id))
+        .map((id) => new ObjectId(id));
+
+    const passengers = await userCollection
+        .find({ _id: { $in: passengerIds } })
+        .toArray();
+
+    // 4. Find payments for the page's bookings
+    const bookingIds = bookings.map((booking) => booking._id);
+
+    const payments = await paymentsCollection
+        .find({ bookingId: { $in: bookingIds } })
+        .sort({ createdAt: -1 })
+        .toArray();
+
+    // 5. Create lookup maps
+    const passengerMap = new Map(
+        passengers.map((passenger) => [
+            passenger._id.toString(),
+            passenger.name,
+        ]),
+    );
+
+    const trainMap = new Map(
+        trains.map((train) => [
+            train._id,
+            {
+                name: train.name,
+                number: train.number,
+            },
+        ]),
+    );
+
+    const paymentMap = new Map<string, (typeof payments)[number]>();
+
+    payments.forEach((payment) => {
+        const bookingId = payment.bookingId.toString();
+
+        if (!paymentMap.has(bookingId)) {
+            paymentMap.set(bookingId, payment);
+        }
+    });
+
+    // 6. Return booking details
     return {
-      id: booking._id.toString(),
-      passengerId: booking.passengerId,
-      passengerName:
-        passengerMap.get(booking.passengerId) ?? "Unknown Passenger",
+        items: bookings.map((booking) => {
+            const train = trainMap.get(booking.trainId);
+            const payment = paymentMap.get(booking._id.toString());
 
-      trainName: train?.name ?? "Unknown Train",
-      trainNumber: train?.number ?? "N/A",
+            return {
+                id: booking._id.toString(),
+                passengerId: booking.passengerId,
+                passengerName:
+                    passengerMap.get(booking.passengerId) ??
+                    "Unknown Passenger",
 
-      fromStation: booking.fromStationName,
-      toStation: booking.toStationName,
+                trainName: train?.name ?? "Unknown Train",
+                trainNumber: train?.number ?? "N/A",
 
-      journeyDate: booking.journeyDate,
-      quantity: booking.quantity,
+                fromStation: booking.fromStationName,
+                toStation: booking.toStationName,
 
-      totalFareMinor: booking.totalFareMinor,
+                journeyDate: booking.journeyDate,
+                quantity: booking.quantity,
 
-      bookingStatus: booking.status,
-      paymentStatus: payment?.status ?? "NOT_INITIATED",
+                totalFareMinor: booking.totalFareMinor,
 
-      createdAt: booking.createdAt,
+                bookingStatus: booking.status,
+                paymentStatus: payment?.status ?? "NOT_INITIATED",
+
+                createdAt: booking.createdAt,
+            };
+        }),
+        total,
     };
-  });
 };
 
-//get my booking
-const getMyBookings = async (passengerId: string) => {
-  const bookings = await bookingCollection
-    .find({ passengerId })
-    .sort({ createdAt: -1 })
-    .toArray();
+export interface MyBookingsQuery {
+    page?: number;
+    limit?: number;
+    status?: BookingStatus;
+    paymentStatus?: "PAID" | "UNPAID";
+}
 
-  if (bookings.length === 0) {
-    return [];
-  }
+// Get one page of a passenger's bookings (newest first), optionally
+// narrowed by booking status and by payment status (based on the latest
+// payment recorded for each booking).
+const getMyBookingsPage = async (
+    passengerId: string,
+    query: MyBookingsQuery = {},
+) => {
+    const { page, limit, status, paymentStatus } = query;
 
-  const trainIds = [
-    ...new Set(bookings.map((booking) => booking.trainId)),
-  ];
+    const filter: Filter<Booking> = { passengerId };
 
-  const trains = await trainCollection
-    .find({ _id: { $in: trainIds } })
-    .toArray();
-
-  const bookingIds = bookings.map((booking) => booking._id);
-
-  const payments = await paymentsCollection
-    .find({ bookingId: { $in: bookingIds } })
-    .sort({ createdAt: -1 })
-    .toArray();
-
-  const trainMap = new Map(
-    trains.map((train) => [
-      train._id,
-      {
-        name: train.name,
-        number: train.number,
-      },
-    ]),
-  );
-
-  const paymentMap = new Map();
-
-  payments.forEach((payment) => {
-    const bookingId = payment.bookingId.toString();
-
-    if (!paymentMap.has(bookingId)) {
-      paymentMap.set(bookingId, payment);
+    if (status) {
+        filter.status = status;
     }
-  });
 
-  return bookings.map((booking) => {
-    const train = trainMap.get(booking.trainId);
-    const payment = paymentMap.get(booking._id.toString());
+    if (paymentStatus) {
+        const passengerBookings = await bookingCollection
+            .find({ passengerId }, { projection: { _id: 1 } })
+            .toArray();
+
+        const passengerBookingIds = passengerBookings.map(
+            (booking) => booking._id,
+        );
+
+        const payments = passengerBookingIds.length
+            ? await paymentsCollection
+                  .find({ bookingId: { $in: passengerBookingIds } })
+                  .sort({ createdAt: -1 })
+                  .toArray()
+            : [];
+
+        // Payments are sorted newest-first; only the latest payment per
+        // booking decides whether the booking counts as paid.
+        const seenBookingIds = new Set<string>();
+        const paidBookingIds: ObjectId[] = [];
+
+        for (const payment of payments) {
+            const bookingId = payment.bookingId.toString();
+
+            if (seenBookingIds.has(bookingId)) continue;
+            seenBookingIds.add(bookingId);
+
+            if (payment.status === "SUCCEEDED") {
+                paidBookingIds.push(payment.bookingId);
+            }
+        }
+
+        filter._id =
+            paymentStatus === "PAID"
+                ? { $in: paidBookingIds }
+                : { $nin: paidBookingIds };
+    }
+
+    const totalPromise = bookingCollection.countDocuments(filter);
+
+    let cursor = bookingCollection
+        .find(filter)
+        .sort({ createdAt: -1, _id: -1 });
+
+    if (page !== undefined && limit !== undefined) {
+        cursor = cursor.skip((page - 1) * limit).limit(limit);
+    }
+
+    const [total, bookings] = await Promise.all([
+        totalPromise,
+        cursor.toArray(),
+    ]);
+
+    if (bookings.length === 0) {
+        return { items: [], total };
+    }
+
+    const trainIds = [
+        ...new Set(bookings.map((booking) => booking.trainId)),
+    ];
+
+    const trains = await trainCollection
+        .find({ _id: { $in: trainIds } })
+        .toArray();
+
+    const bookingIds = bookings.map((booking) => booking._id);
+
+    const payments = await paymentsCollection
+        .find({ bookingId: { $in: bookingIds } })
+        .sort({ createdAt: -1 })
+        .toArray();
+
+    const trainMap = new Map(
+        trains.map((train) => [
+            train._id,
+            {
+                name: train.name,
+                number: train.number,
+            },
+        ]),
+    );
+
+    const paymentMap = new Map();
+
+    payments.forEach((payment) => {
+        const bookingId = payment.bookingId.toString();
+
+        if (!paymentMap.has(bookingId)) {
+            paymentMap.set(bookingId, payment);
+        }
+    });
 
     return {
-      id: booking._id.toString(),
-      trainName: train?.name ?? "Unknown Train",
-      trainNumber: train?.number ?? "N/A",
-      fromStation: booking.fromStationName,
-      toStation: booking.toStationName,
-      journeyDate: booking.journeyDate,
-      quantity: booking.quantity,
-      totalFareMinor: booking.totalFareMinor,
-      bookingStatus: booking.status,
-      paymentStatus: payment?.status ?? "NOT_INITIATED",
-      createdAt: booking.createdAt,
+        items: bookings.map((booking) => {
+            const train = trainMap.get(booking.trainId);
+            const payment = paymentMap.get(booking._id.toString());
+
+            return {
+                id: booking._id.toString(),
+                trainName: train?.name ?? "Unknown Train",
+                trainNumber: train?.number ?? "N/A",
+                fromStation: booking.fromStationName,
+                toStation: booking.toStationName,
+                journeyDate: booking.journeyDate,
+                quantity: booking.quantity,
+                totalFareMinor: booking.totalFareMinor,
+                bookingStatus: booking.status,
+                paymentStatus: payment?.status ?? "NOT_INITIATED",
+                createdAt: booking.createdAt,
+            };
+        }),
+        total,
     };
-  });
+};
+
+// Full booking history for a passenger (used for AI assistant context).
+const getMyBookings = async (passengerId: string) => {
+    const { items } = await getMyBookingsPage(passengerId);
+    return items;
 };
 
 
@@ -504,4 +650,5 @@ export default {
     getOperatorBookingCount,
     getOperatorBookings,
     getMyBookings,
+    getMyBookingsPage,
 };

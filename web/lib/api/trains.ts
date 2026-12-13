@@ -6,6 +6,8 @@ import type {
   TrainSearchResult,
   TrainWriteInput,
 } from "@/types/train"
+import type { Paginated } from "@/types/pagination"
+import { pageParams, toPaginated } from "@/lib/api/pagination"
 
 const apiBaseUrl = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
@@ -152,8 +154,63 @@ async function getErrorMessage(
     : `The ${serviceName} service returned HTTP ${response.status}.`
 }
 
-export async function getMyTrains(signal?: AbortSignal): Promise<Train[]> {
-  const response = await fetch(`${trainsEndpoint}/my-trains`, {
+export type MyTrainsFilter =
+  | "ALL"
+  | "ACTIVE"
+  | "INACTIVE"
+  | "OPERATING"
+  | "OFF"
+
+export interface MyTrainsSummary {
+  total: number
+  active: number
+  inactive: number
+  operatingToday: number
+  offToday: number
+}
+
+export interface MyTrainsOptions {
+  page?: number
+  limit?: number
+  search?: string
+  filter?: MyTrainsFilter
+  day?: string
+}
+
+export interface MyTrainsPage extends Paginated<Train> {
+  summary?: MyTrainsSummary
+}
+
+function isMyTrainsSummary(value: unknown): value is MyTrainsSummary {
+  return (
+    isRecord(value) &&
+    typeof value.total === "number" &&
+    typeof value.active === "number" &&
+    typeof value.inactive === "number" &&
+    typeof value.operatingToday === "number" &&
+    typeof value.offToday === "number"
+  )
+}
+
+export async function getMyTrains(
+  options: MyTrainsOptions = {},
+  signal?: AbortSignal,
+): Promise<MyTrainsPage> {
+  const params = pageParams(options.page ?? 1, options.limit)
+
+  if (options.search?.trim()) {
+    params.set("search", options.search.trim())
+  }
+
+  if (options.filter) {
+    params.set("filter", options.filter)
+  }
+
+  if (options.day) {
+    params.set("day", options.day)
+  }
+
+  const response = await fetch(`${trainsEndpoint}/my-trains?${params.toString()}`, {
     cache: "no-store",
     credentials: "include",
     signal,
@@ -171,11 +228,21 @@ export async function getMyTrains(signal?: AbortSignal): Promise<Train[]> {
     throw new Error("The trains service returned invalid JSON.")
   }
 
+  const pagination = isRecord(payload) ? payload.pagination : undefined
+
+  const summary =
+    isRecord(payload) && isMyTrainsSummary(payload.summary)
+      ? payload.summary
+      : undefined
+
   if (!isMyTrainsResponse(payload)) {
     throw new Error("The trains service returned data in an unexpected format.")
   }
 
-  return payload.data
+  return {
+    ...toPaginated(payload.data, pagination),
+    ...(summary ? { summary } : {}),
+  }
 }
 
 export class TrainApiError extends Error {
@@ -192,9 +259,14 @@ export async function searchTrains(
   from: string,
   to: string,
   date: string,
+  options: { page?: number; limit?: number } = {},
   signal?: AbortSignal,
-): Promise<TrainSearchResult[]> {
+): Promise<Paginated<TrainSearchResult>> {
   const params = new URLSearchParams({ from, to, date })
+  const paginationParams = pageParams(options.page ?? 1, options.limit)
+
+  paginationParams.forEach((value, key) => params.set(key, value))
+
   const response = await fetch(
     `${trainsEndpoint}/search?${params.toString()}`,
     {
@@ -218,6 +290,8 @@ export async function searchTrains(
     throw new Error("The train search service returned invalid JSON.")
   }
 
+  const pagination = isRecord(payload) ? payload.pagination : undefined
+
   if (
     !isRecord(payload) ||
     !Array.isArray(payload.data) ||
@@ -226,7 +300,7 @@ export async function searchTrains(
     throw new Error("The train search service returned unexpected data.")
   }
 
-  return payload.data
+  return toPaginated(payload.data, pagination)
 }
 
 export async function getPublicTrainDetails(

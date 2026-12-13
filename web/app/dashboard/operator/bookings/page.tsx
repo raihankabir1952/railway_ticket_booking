@@ -1,7 +1,7 @@
 
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import {
   CalendarDays,
   CheckCircle2,
@@ -18,6 +18,8 @@ import {
   type OperatorBooking,
   type OperatorBookingSummary,
 } from "@/lib/api/booking"
+import { Pagination } from "@/components/ui/pagination"
+import type { PaginationMeta } from "@/types/pagination"
 
 const formatMoney = (amountMinor: number) =>
   `৳${(amountMinor / 100).toLocaleString("en-BD", {
@@ -57,12 +59,47 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function OperatorBookingsPage() {
   const [bookings, setBookings] = useState<OperatorBooking[]>([])
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null)
   const [summary, setSummary] = useState<OperatorBookingSummary | null>(null)
 
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState("")
   const [search, setSearch] = useState("")
+  const [debouncedSearch, setDebouncedSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("ALL")
+  const [page, setPage] = useState(1)
+
+  // Debounce keystrokes so a request is not sent on every character.
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 300)
+
+    return () => clearTimeout(timer)
+  }, [search])
+
+  // Changing the search or status filter returns to the first page. This runs
+  // during render so the fetch below never uses the stale page.
+  const queryKey = `${debouncedSearch.trim()}|${statusFilter}`
+  const [lastQueryKey, setLastQueryKey] = useState(queryKey)
+
+  if (lastQueryKey !== queryKey) {
+    setLastQueryKey(queryKey)
+    if (page !== 1) setPage(1)
+  }
+
+  // Summary cards do not depend on the current page or filters.
+  useEffect(() => {
+    const controller = new AbortController()
+
+    getOperatorBookingSummary(controller.signal)
+      .then(setSummary)
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name !== "AbortError") {
+          setError(error.message)
+        }
+      })
+
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -72,13 +109,25 @@ export default function OperatorBookingsPage() {
         setIsLoading(true)
         setError("")
 
-        const [bookingData, summaryData] = await Promise.all([
-          getOperatorBookings(controller.signal),
-          getOperatorBookingSummary(controller.signal),
-        ])
+        const data = await getOperatorBookings(
+          {
+            page,
+            limit: 10,
+            search: debouncedSearch.trim() || undefined,
+            status: statusFilter === "ALL" ? undefined : statusFilter,
+          },
+          controller.signal,
+        )
 
-        setBookings(bookingData)
-        setSummary(summaryData)
+        // The requested page no longer exists; step back instead of showing
+        // an empty list.
+        if (data.items.length === 0 && page > 1) {
+          setPage(page - 1)
+          return
+        }
+
+        setBookings(data.items)
+        setPagination(data.pagination)
       } catch (error) {
         if (error instanceof Error && error.name !== "AbortError") {
           setError(error.message)
@@ -93,26 +142,7 @@ export default function OperatorBookingsPage() {
     loadData()
 
     return () => controller.abort()
-  }, [])
-
-  const filteredBookings = useMemo(() => {
-    return bookings.filter((booking) => {
-      const searchText = search.toLowerCase()
-
-      const matchesSearch =
-        booking.passengerName.toLowerCase().includes(searchText) ||
-        booking.trainName.toLowerCase().includes(searchText) ||
-        booking.trainNumber.toLowerCase().includes(searchText) ||
-        booking.fromStation.toLowerCase().includes(searchText) ||
-        booking.toStation.toLowerCase().includes(searchText)
-
-      const matchesStatus =
-        statusFilter === "ALL" ||
-        booking.bookingStatus === statusFilter
-
-      return matchesSearch && matchesStatus
-    })
-  }, [bookings, search, statusFilter])
+  }, [page, debouncedSearch, statusFilter])
 
   return (
     <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -137,21 +167,21 @@ export default function OperatorBookingsPage() {
           title="Total Bookings"
           value={summary?.totalBookings}
           icon={TicketCheck}
-          loading={isLoading}
+          loading={summary === null}
         />
 
         <SummaryCard
           title="Confirmed Bookings"
           value={summary?.confirmedBookings}
           icon={CheckCircle2}
-          loading={isLoading}
+          loading={summary === null}
         />
 
         <SummaryCard
           title="Pending Payments"
           value={summary?.pendingPayments}
           icon={Clock}
-          loading={isLoading}
+          loading={summary === null}
         />
 
         <SummaryCard
@@ -162,7 +192,7 @@ export default function OperatorBookingsPage() {
               : undefined
           }
           icon={Wallet}
-          loading={isLoading}
+          loading={summary === null}
         />
       </section>
 
@@ -174,7 +204,9 @@ export default function OperatorBookingsPage() {
               All Bookings
             </h2>
             <p className="mt-1 text-xs text-[#64748B]">
-              {filteredBookings.length} bookings found
+              {pagination
+                ? `${pagination.total} bookings found`
+                : `${bookings.length} bookings found`}
             </p>
           </div>
 
@@ -207,7 +239,7 @@ export default function OperatorBookingsPage() {
           <div className="p-12 text-center text-sm text-gray-500">
             Loading bookings...
           </div>
-        ) : filteredBookings.length === 0 ? (
+        ) : bookings.length === 0 ? (
           <div className="p-12 text-center">
             <CalendarDays className="mx-auto mb-3 h-10 w-10 text-gray-300" />
             <h3 className="font-medium text-[#142B45]">
@@ -234,7 +266,7 @@ export default function OperatorBookingsPage() {
               </thead>
 
               <tbody className="divide-y divide-gray-100">
-                {filteredBookings.map((booking) => (
+                {bookings.map((booking) => (
                   <tr key={booking.id} className="hover:bg-gray-50">
                     <td className="px-5 py-4">
                       <p className="font-medium text-[#142B45]">
@@ -283,6 +315,18 @@ export default function OperatorBookingsPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {pagination && pagination.totalPages > 1 && (
+          <div className="border-t border-gray-100 px-5 py-4">
+            <Pagination
+              page={page}
+              totalPages={pagination.totalPages}
+              onPageChange={(nextPage) => {
+                if (nextPage !== page) setPage(nextPage)
+              }}
+            />
           </div>
         )}
       </section>

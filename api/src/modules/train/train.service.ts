@@ -1,4 +1,8 @@
 import { ObjectId, type Filter } from "mongodb";
+import {
+  DEFAULT_PAGE_LIMIT,
+  type PaginationParams,
+} from "../../lib/pagination.ts";
 import { bookingCollection } from "../booking/booking.model.ts";
 import type { Station } from "../station/station.model.ts";
 import stationService from "../station/station.service.ts";
@@ -18,6 +22,31 @@ function validTimeOrNull(value: string | null | undefined): string | null {
 }
 
 export type OperatorTrain = Train & { operatorId: string };
+
+export type MyTrainsFilter =
+  | "ALL"
+  | "ACTIVE"
+  | "INACTIVE"
+  | "OPERATING"
+  | "OFF";
+
+export interface MyTrainsQuery extends PaginationParams {
+  search?: string;
+  filter?: MyTrainsFilter;
+  day?: TrainOffDay;
+}
+
+export interface MyTrainsSummary {
+  total: number;
+  active: number;
+  inactive: number;
+  operatingToday: number;
+  offToday: number;
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 type EditableTrainFields = Pick<
   Train,
@@ -115,7 +144,7 @@ interface TrainSearchData {
 }
 
 export type TrainSearchResult =
-  | { status: "success"; trains: TrainSearchItem[] }
+  | { status: "success"; trains: TrainSearchItem[]; total: number }
   | { status: "invalid-input"; message: string }
   | { status: "station-not-found"; field: "from" | "to" };
 
@@ -528,22 +557,101 @@ function validateCreateTrainInput(body: unknown): ValidationResult {
 }
 
 
-const loadAllTrains = async (): Promise<Train[]> => {
-  const cursor = trainCollection.find();
-  return cursor.toArray();
+const loadAllTrains = async (
+  params: PaginationParams,
+): Promise<{ trains: Train[]; total: number }> => {
+  const { page, limit } = params;
+
+  const [trains, total] = await Promise.all([
+    trainCollection
+      .find()
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .toArray(),
+    trainCollection.countDocuments(),
+  ]);
+
+  return { trains, total };
 };
 
 const loadMyTrains = async (
   operatorId: string,
-): Promise<OperatorTrain[]> => {
-  const cursor = trainCollection
-    .find({ operatorId })
-    .sort({ createdAt: -1 });
-  const trains = await cursor.toArray();
+  params: MyTrainsQuery,
+): Promise<{
+  trains: OperatorTrain[];
+  total: number;
+  summary?: MyTrainsSummary;
+}> => {
+  const { page, limit, search, filter = "ALL", day } = params;
 
-  return trains.filter(
-    (train): train is OperatorTrain => train.operatorId === operatorId,
-  );
+  const query: Filter<Train> = { operatorId };
+
+  if (search) {
+    const pattern = new RegExp(escapeRegex(search), "i");
+
+    query.$or = [
+      { name: pattern },
+      { number: pattern },
+      { origin: pattern },
+      { destination: pattern },
+    ];
+  }
+
+  if (filter === "ACTIVE" || filter === "INACTIVE") {
+    query.status = filter;
+  } else if (filter === "OPERATING" && day) {
+    query.status = "ACTIVE";
+    query.offDays = { $ne: day };
+  } else if (filter === "OFF" && day) {
+    query.status = "ACTIVE";
+    query.offDays = day;
+  }
+
+  const [trains, total, summary] = await Promise.all([
+    trainCollection
+      .find(query)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .toArray(),
+    trainCollection.countDocuments(query),
+    loadMyTrainsSummary(operatorId, day),
+  ]);
+
+  return {
+    trains: trains.filter(
+      (train): train is OperatorTrain => train.operatorId === operatorId,
+    ),
+    total,
+    ...(summary ? { summary } : {}),
+  };
+};
+
+const loadMyTrainsSummary = async (
+  operatorId: string,
+  day?: TrainOffDay,
+): Promise<MyTrainsSummary | undefined> => {
+  // The summary only makes sense for a specific operating day.
+  if (!day) return undefined;
+
+  const [total, active, offToday] = await Promise.all([
+    trainCollection.countDocuments({ operatorId }),
+    trainCollection.countDocuments({ operatorId, status: "ACTIVE" }),
+    trainCollection.countDocuments({
+      operatorId,
+      status: "ACTIVE",
+      offDays: day,
+    }),
+  ]);
+
+  return {
+    total,
+    active,
+    inactive: total - active,
+    operatingToday: active - offToday,
+    offToday,
+  };
 };
 
 const loadMyTrainDetails = async (
@@ -685,6 +793,8 @@ const loadSearchTrains = async (
   fromValue: string,
   toValue: string,
   journeyDate: string,
+  page: number = 1,
+  limit: number = DEFAULT_PAGE_LIMIT,
 ): Promise<TrainSearchResult> => {
   const from = normalizeStationValue(fromValue);
   const to = normalizeStationValue(toValue);
@@ -874,9 +984,15 @@ const loadSearchTrains = async (
     });
   }
 
+  // Stable ordering so consecutive pages never repeat or skip a train.
+  results.sort((left, right) =>
+    left.id < right.id ? -1 : left.id > right.id ? 1 : 0,
+  );
+
   return {
     status: "success",
-    trains: results,
+    trains: results.slice((page - 1) * limit, page * limit),
+    total: results.length,
   };
 };
 
@@ -943,10 +1059,13 @@ const deleteTrain = async (
     return { status: "not-found" };
   }
 
+  // Legacy bookings may store trainId as an ObjectId instead of a string.
+  const legacyTrainIds = [trainId, new ObjectId(trainId)] as unknown as string[];
+
   const existingBooking = await bookingCollection.findOne(
     {
       trainId: {
-        $in: [trainId, new ObjectId(trainId)],
+        $in: legacyTrainIds,
       },
     },
     { projection: { _id: 1 } },
@@ -1023,10 +1142,15 @@ const updateTrain = async (
       updates.fare.currency !== existingTrain.fare.currency);
 
   if (routeChanged || fareChanged) {
+    const legacyTrainIds = [
+      trainId,
+      new ObjectId(trainId),
+    ] as unknown as string[];
+
     const existingBooking = await bookingCollection.findOne(
       {
         trainId: {
-          $in: [trainId, new ObjectId(trainId)],
+          $in: legacyTrainIds,
         },
       },
       { projection: { _id: 1 } },

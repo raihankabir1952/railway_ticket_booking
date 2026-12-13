@@ -1,5 +1,6 @@
 
 import type { Request, Response } from "express";
+import { parsePagination, buildPaginationMeta } from "../../lib/pagination.ts";
 import stationRequestService from "./station-request.service.ts";
 
 const createStationRequest = async (req: Request, res: Response) => {
@@ -38,11 +39,25 @@ const createStationRequest = async (req: Request, res: Response) => {
     });
 };
 
-const getAllStationRequests = async (_req: Request, res: Response) => {
-    const requests = await stationRequestService.loadAllStationRequests();
+const getAllStationRequests = async (req: Request, res: Response) => {
+    const pagination = parsePagination(req.query);
+
+    if (pagination.status === "invalid") {
+        return res.status(400).send({ message: pagination.message });
+    }
+
+    const { requests, total } =
+        await stationRequestService.loadStationRequestsPage(
+            pagination.params,
+        );
 
     return res.send({
         data: requests,
+        pagination: buildPaginationMeta(
+            pagination.params.page,
+            pagination.params.limit,
+            total,
+        ),
     });
 };
 

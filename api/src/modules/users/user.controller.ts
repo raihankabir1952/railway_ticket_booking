@@ -1,11 +1,26 @@
 import type { Request, Response } from "express";
+import { parsePagination, buildPaginationMeta } from "../../lib/pagination.ts";
 import userServices from "./user.service.ts";
 
 const getAllUsers = async (req: Request, res: Response) => {
-  const users = await userServices.loadAllUsers();
+  const pagination = parsePagination(req.query);
+
+  if (pagination.status === "invalid") {
+    res.status(400).json({ error: pagination.message });
+    return;
+  }
+
+  const { users, total } = await userServices.loadUsersPage(
+    pagination.params,
+  );
 
   res.send({
     data: users,
+    pagination: buildPaginationMeta(
+      pagination.params.page,
+      pagination.params.limit,
+      total,
+    ),
   });
 };
 

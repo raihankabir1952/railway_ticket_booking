@@ -402,26 +402,125 @@ test("loads only an Operator's trains in newest-first order", async (t) => {
   const cursor = trainCollection.find({});
   const find = t.mock.method(trainCollection, "find", () => cursor);
   const sort = t.mock.method(cursor, "sort", () => cursor);
+  const skip = t.mock.method(cursor, "skip", () => cursor);
+  const limit = t.mock.method(cursor, "limit", () => cursor);
   t.mock.method(cursor, "toArray", async () => trains);
+  const countDocuments = t.mock.method(
+    trainCollection,
+    "countDocuments",
+    async () => 1,
+  );
 
-  const result = await trainServices.loadMyTrains(operatorId);
+  const result = await trainServices.loadMyTrains(operatorId, {
+    page: 2,
+    limit: 10,
+  });
 
   assert.deepEqual(find.mock.calls[0]?.arguments[0], { operatorId });
-  assert.deepEqual(sort.mock.calls[0]?.arguments[0], { createdAt: -1 });
+  assert.deepEqual(sort.mock.calls[0]?.arguments[0], {
+    createdAt: -1,
+    _id: -1,
+  });
+  assert.equal(skip.mock.calls[0]?.arguments[0], 10);
+  assert.equal(limit.mock.calls[0]?.arguments[0], 10);
+  assert.deepEqual(countDocuments.mock.calls[0]?.arguments[0], {
+    operatorId,
+  });
   assert.deepEqual(
-    result.map((train) => train._id),
+    result.trains.map((train) => train._id),
     ["newest-train"],
   );
-  assert.equal(result[0]?.operatorId, operatorId);
+  assert.equal(result.trains[0]?.operatorId, operatorId);
+  assert.equal(result.total, 1);
 });
 
 test("returns an empty list when an Operator has no trains", async (t) => {
   const cursor = trainCollection.find({});
   t.mock.method(trainCollection, "find", () => cursor);
   t.mock.method(cursor, "sort", () => cursor);
+  t.mock.method(cursor, "skip", () => cursor);
+  t.mock.method(cursor, "limit", () => cursor);
   t.mock.method(cursor, "toArray", async () => []);
+  t.mock.method(trainCollection, "countDocuments", async () => 0);
 
-  assert.deepEqual(await trainServices.loadMyTrains("operator-without-trains"), []);
+  assert.deepEqual(
+    await trainServices.loadMyTrains("operator-without-trains", {
+      page: 1,
+      limit: 10,
+    }),
+    { trains: [], total: 0 },
+  );
+});
+
+test("filters an Operator's schedules and summarises the operating day", async (t) => {
+  const ownerId = "operator-user-id";
+
+  const trains = [
+    {
+      ...validTrainRequest,
+      _id: "owned-train",
+      timezone: "Asia/Dhaka" as const,
+      operatorId: ownerId,
+      confirmedCount: 0,
+      createdAt: "2026-12-02T10:00:00.000Z",
+      updatedAt: "2026-12-02T10:00:00.000Z",
+    },
+    {
+      ...validTrainRequest,
+      _id: "other-operator-train",
+      timezone: "Asia/Dhaka" as const,
+      operatorId: "another-operator",
+      confirmedCount: 0,
+      createdAt: "2026-12-02T09:00:00.000Z",
+      updatedAt: "2026-12-02T09:00:00.000Z",
+    },
+  ];
+
+  const cursor = trainCollection.find({});
+  const find = t.mock.method(trainCollection, "find", () => cursor);
+  t.mock.method(cursor, "sort", () => cursor);
+  t.mock.method(cursor, "skip", () => cursor);
+  t.mock.method(cursor, "limit", () => cursor);
+  t.mock.method(cursor, "toArray", async () => trains);
+
+  // Page total, then the summary counts: total, active, off today.
+  const counts = [1, 5, 4, 2];
+  t.mock.method(trainCollection, "countDocuments", async () => counts.shift() ?? 0);
+
+  const result = await trainServices.loadMyTrains(ownerId, {
+    page: 1,
+    limit: 10,
+    search: "A.B",
+    filter: "OPERATING",
+    day: "FRIDAY",
+  });
+
+  const query = find.mock.calls[0]?.arguments[0] as {
+    operatorId?: string;
+    status?: string;
+    offDays?: unknown;
+    $or?: { name?: RegExp }[];
+  };
+
+  assert.equal(query.operatorId, ownerId);
+  assert.equal(query.status, "ACTIVE");
+  assert.deepEqual(query.offDays, { $ne: "FRIDAY" });
+  assert.equal(query.$or?.length, 4);
+  assert.equal(query.$or?.[0]?.name?.source, "A\\.B");
+  assert.equal(query.$or?.[0]?.name?.flags, "i");
+
+  assert.deepEqual(
+    result.trains.map((train) => train._id),
+    ["owned-train"],
+  );
+  assert.equal(result.total, 1);
+  assert.deepEqual(result.summary, {
+    total: 5,
+    active: 4,
+    inactive: 1,
+    operatingToday: 2,
+    offToday: 2,
+  });
 });
 
 test("creates an Operator train with requested capacity and session ownership", async (t) => {
@@ -649,11 +748,16 @@ test("searches ordered active-route stations and sums segment fares", async (t) 
   const find = t.mock.method(trainCollection, "find", () => cursor);
   t.mock.method(cursor, "toArray", async () => [train]);
 
-  const result = await trainServices.loadSearchTrains("Natore", "Dinajpur");
+  const result = await trainServices.loadSearchTrains(
+    "Natore",
+    "Dinajpur",
+    "2026-12-10",
+  );
 
   assert.equal(result.status, "success");
   if (result.status !== "success") return;
   assert.equal(result.trains.length, 1);
+  assert.equal(result.total, 1);
   assert.deepEqual(result.trains[0], {
     id: train._id,
     name: train.name,
@@ -697,7 +801,11 @@ test("searches ordered active-route stations and sums segment fares", async (t) 
     status: "ACTIVE",
   });
 
-  const dhakaToNatore = await trainServices.loadSearchTrains("Dhaka", "Natore");
+  const dhakaToNatore = await trainServices.loadSearchTrains(
+    "Dhaka",
+    "Natore",
+    "2026-12-10",
+  );
   assert.equal(dhakaToNatore.status, "success");
   if (dhakaToNatore.status === "success") {
     assert.equal(dhakaToNatore.trains[0]?.fare.amountMinor, 20000);
@@ -706,6 +814,7 @@ test("searches ordered active-route stations and sums segment fares", async (t) 
   const dhakaToParbatipur = await trainServices.loadSearchTrains(
     "DHK",
     "PAR",
+    "2026-12-10",
   );
   assert.equal(dhakaToParbatipur.status, "success");
   if (dhakaToParbatipur.status === "success") {
@@ -750,8 +859,8 @@ test("rejects a reverse journey even when both stations are on the train", async
   ]);
 
   assert.deepEqual(
-    await trainServices.loadSearchTrains("Dinajpur", "Natore"),
-    { status: "success", trains: [] },
+    await trainServices.loadSearchTrains("Dinajpur", "Natore", "2026-12-10"),
+    { status: "success", trains: [], total: 0 },
   );
 });
 
@@ -784,15 +893,84 @@ test("uses stored endpoint fields without synthesizing route stops", async (t) =
     }),
   ]);
 
-  const result = await trainServices.loadSearchTrains("DHK", "NAT");
+  const result = await trainServices.loadSearchTrains("DHK", "NAT", "2026-12-10");
 
   assert.equal(result.status, "success");
   if (result.status !== "success") return;
+  assert.equal(result.total, 1);
   assert.equal(result.trains[0]?.origin, "Dhaka");
   assert.equal(result.trains[0]?.destination, "Natore");
   assert.equal(result.trains[0]?.route, undefined);
   assert.equal(result.trains[0]?.fare.amountMinor, 35000);
   assert.equal(result.trains[0]?.journeyDurationMinutes, 120);
+});
+
+test("paginates search results in a stable order without repeating trains", async (t) => {
+  const dhaka = {
+    _id: new ObjectId("691f1c2a4f8e5b0012345651"),
+    name: "Dhaka",
+    code: "DHK",
+    division: "Dhaka",
+    isActive: true,
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:00.000Z",
+  };
+  const dinajpur = {
+    ...dhaka,
+    _id: new ObjectId("691f1c2a4f8e5b0012345652"),
+    name: "Dinajpur",
+    code: "DIN",
+  };
+  t.mock.method(stationService, "loadAllStations", async () => [
+    dhaka,
+    dinajpur,
+  ]);
+
+  const ids = Array.from({ length: 12 }, (_, index) =>
+    (0x1000 + index).toString(16).padStart(24, "0"),
+  );
+  const cursor = trainCollection.find({});
+  const find = t.mock.method(trainCollection, "find", () => cursor);
+  t.mock.method(cursor, "toArray", async () =>
+    ids.map((id) =>
+      makeTrain({
+        _id: id,
+        origin: "Dhaka",
+        destination: "Dinajpur",
+        number: `7${id.slice(-2)}`,
+      }),
+    ),
+  );
+
+  const page1 = await trainServices.loadSearchTrains(
+    "Dhaka",
+    "Dinajpur",
+    "2026-12-10",
+    1,
+    10,
+  );
+  const page2 = await trainServices.loadSearchTrains(
+    "Dhaka",
+    "Dinajpur",
+    "2026-12-10",
+    2,
+    10,
+  );
+
+  assert.equal(page1.status, "success");
+  assert.equal(page2.status, "success");
+  if (page1.status !== "success" || page2.status !== "success") return;
+
+  assert.equal(page1.total, 12);
+  assert.equal(page2.total, 12);
+  assert.equal(page1.trains.length, 10);
+  assert.equal(page2.trains.length, 2);
+
+  const returnedIds = [...page1.trains, ...page2.trains].map(
+    (train) => train.id,
+  );
+  assert.deepEqual(returnedIds, ids);
+  assert.equal(find.mock.callCount(), 2);
 });
 
 test("derives unique search stations from active train routes and endpoints", async (t) => {
@@ -875,20 +1053,26 @@ test("rejects same or inactive/unknown stations", async (t) => {
     makeTrain({ origin: "Dhaka", destination: "Nowhere" }),
   ]);
 
-  assert.deepEqual(await trainServices.loadSearchTrains(" ", "Dhaka"), {
-    status: "invalid-input",
-    message: "Both from and to stations are required.",
-  });
-  assert.deepEqual(await trainServices.loadSearchTrains("Dhaka", "Dhaka"), {
-    status: "invalid-input",
-    message: "From and to stations must be different.",
-  });
   assert.deepEqual(
-    await trainServices.loadSearchTrains("Dhaka", "Closed Station"),
+    await trainServices.loadSearchTrains(" ", "Dhaka", "2026-12-10"),
+    {
+      status: "invalid-input",
+      message: "Both from and to stations are required.",
+    },
+  );
+  assert.deepEqual(
+    await trainServices.loadSearchTrains("Dhaka", "Dhaka", "2026-12-10"),
+    {
+      status: "invalid-input",
+      message: "From and to stations must be different.",
+    },
+  );
+  assert.deepEqual(
+    await trainServices.loadSearchTrains("Dhaka", "Closed Station", "2026-12-10"),
     { status: "station-not-found", field: "to" },
   );
   assert.deepEqual(
-    await trainServices.loadSearchTrains("Dhaka", "Unknown"),
+    await trainServices.loadSearchTrains("Dhaka", "Unknown", "2026-12-10"),
     { status: "station-not-found", field: "to" },
   );
   assert.equal(find.mock.callCount(), 2);

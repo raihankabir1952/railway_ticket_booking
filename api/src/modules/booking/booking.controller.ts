@@ -3,6 +3,32 @@ import type { Request, Response } from "express";
 import bookingService from "./booking.service.ts";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "../../lib/auth.ts";
+import {
+    buildPaginationMeta,
+    parsePagination,
+} from "../../lib/pagination.ts";
+import type { BookingStatus } from "./booking.model.ts";
+
+const BOOKING_STATUSES: readonly BookingStatus[] = [
+    "PENDING_PAYMENT",
+    "CONFIRMED",
+    "CANCELLED",
+    "EXPIRED",
+];
+
+const PAYMENT_FILTERS = ["PAID", "UNPAID"] as const;
+
+type PaymentFilter = (typeof PAYMENT_FILTERS)[number];
+
+// Reads an optional single-string query parameter. Returns undefined when
+// absent or blank, and null when the parameter is repeated or non-string.
+function readOptionalQuery(value: unknown): string | undefined | null {
+    if (value === undefined) return undefined;
+    if (typeof value !== "string") return null;
+
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+}
 
 const createBooking = async (req: Request, res: Response) => {
     try {
@@ -135,13 +161,56 @@ const getOperatorBookings = async (
       });
     }
 
-    const bookings = await bookingService.getOperatorBookings(
+    const pagination = parsePagination(req.query);
+
+    if (pagination.status === "invalid") {
+      return res.status(400).send({ message: pagination.message });
+    }
+
+    const search = readOptionalQuery(req.query.search);
+
+    if (search === null) {
+      return res.status(400).send({
+        message: "search must be a single string.",
+      });
+    }
+
+    const status = readOptionalQuery(req.query.status);
+
+    if (status === null) {
+      return res.status(400).send({
+        message: "status must be a single string.",
+      });
+    }
+
+    if (
+      status !== undefined &&
+      !BOOKING_STATUSES.includes(status as BookingStatus)
+    ) {
+      return res.status(400).send({
+        message: "status must be one of: PENDING_PAYMENT, CONFIRMED, CANCELLED, EXPIRED.",
+      });
+    }
+
+    const result = await bookingService.getOperatorBookings(
       session.user.id,
+      {
+        ...pagination.params,
+        ...(search !== undefined ? { search } : {}),
+        ...(status !== undefined
+          ? { status: status as BookingStatus }
+          : {}),
+      },
     );
 
     return res.status(200).send({
       message: "Operator bookings retrieved successfully.",
-      data: bookings,
+      data: result.items,
+      pagination: buildPaginationMeta(
+        pagination.params.page,
+        pagination.params.limit,
+        result.total,
+      ),
     });
   } catch (error) {
     console.error("Get operator bookings error:", error);
@@ -171,13 +240,67 @@ const getMyBookings = async (req: Request, res: Response) => {
       });
     }
 
-    const bookings = await bookingService.getMyBookings(
+    const pagination = parsePagination(req.query);
+
+    if (pagination.status === "invalid") {
+      return res.status(400).send({ message: pagination.message });
+    }
+
+    const status = readOptionalQuery(req.query.status);
+
+    if (status === null) {
+      return res.status(400).send({
+        message: "status must be a single string.",
+      });
+    }
+
+    if (
+      status !== undefined &&
+      !BOOKING_STATUSES.includes(status as BookingStatus)
+    ) {
+      return res.status(400).send({
+        message: "status must be one of: PENDING_PAYMENT, CONFIRMED, CANCELLED, EXPIRED.",
+      });
+    }
+
+    const paymentStatus = readOptionalQuery(req.query.paymentStatus);
+
+    if (paymentStatus === null) {
+      return res.status(400).send({
+        message: "paymentStatus must be a single string.",
+      });
+    }
+
+    if (
+      paymentStatus !== undefined &&
+      !(PAYMENT_FILTERS as readonly string[]).includes(paymentStatus)
+    ) {
+      return res.status(400).send({
+        message: "paymentStatus must be one of: PAID, UNPAID.",
+      });
+    }
+
+    const result = await bookingService.getMyBookingsPage(
       session.user.id,
+      {
+        ...pagination.params,
+        ...(status !== undefined
+          ? { status: status as BookingStatus }
+          : {}),
+        ...(paymentStatus !== undefined
+          ? { paymentStatus: paymentStatus as PaymentFilter }
+          : {}),
+      },
     );
 
     return res.status(200).send({
       message: "Your bookings retrieved successfully.",
-      data: bookings,
+      data: result.items,
+      pagination: buildPaginationMeta(
+        pagination.params.page,
+        pagination.params.limit,
+        result.total,
+      ),
     });
   } catch (error) {
     console.error("Get passenger bookings error:", error);

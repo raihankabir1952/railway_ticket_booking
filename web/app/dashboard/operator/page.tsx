@@ -61,8 +61,10 @@ export default function OperatorDashboardPage() {
       try {
         setIsLoadingTrains(true)
 
-        const data = await getMyTrains(controller.signal)
-        setTrains(data)
+        // The dashboard aggregates across the operator's whole fleet, so it
+        // loads the full list in one request (capped at the API maximum).
+        const data = await getMyTrains({ limit: 100 }, controller.signal)
+        setTrains(data.items)
       } catch (error) {
         if (error instanceof Error && error.name !== "AbortError") {
           setError(error.message)

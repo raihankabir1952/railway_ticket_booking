@@ -14,6 +14,8 @@ import {
   getMyBookings,
   type PassengerBooking,
 } from "@/lib/api/booking"
+import { Pagination } from "@/components/ui/pagination"
+import type { PaginationMeta } from "@/types/pagination"
 
 const formatMoney = (amountMinor: number) =>
   `৳${(amountMinor / 100).toLocaleString("en-BD", {
@@ -53,6 +55,8 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function PassengerBookingsPage() {
   const [bookings, setBookings] = useState<PassengerBooking[]>([])
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null)
+  const [page, setPage] = useState(1)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState("")
 
@@ -64,8 +68,17 @@ export default function PassengerBookingsPage() {
         setIsLoading(true)
         setError("")
 
-        const data = await getMyBookings(controller.signal)
-        setBookings(data)
+        const data = await getMyBookings({ page }, controller.signal)
+
+        // The requested page no longer exists; step back instead of showing
+        // an empty list.
+        if (data.items.length === 0 && page > 1) {
+          setPage(page - 1)
+          return
+        }
+
+        setBookings(data.items)
+        setPagination(data.pagination)
       } catch (error) {
         if (error instanceof Error && error.name !== "AbortError") {
           setError(error.message)
@@ -80,7 +93,13 @@ export default function PassengerBookingsPage() {
     loadBookings()
 
     return () => controller.abort()
-  }, [])
+  }, [page])
+
+  function handlePageChange(nextPage: number) {
+    if (nextPage === page) return
+
+    setPage(nextPage)
+  }
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
@@ -193,6 +212,16 @@ export default function PassengerBookingsPage() {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {!isLoading && pagination && pagination.totalPages > 1 && (
+        <div className="mt-6">
+          <Pagination
+            page={page}
+            totalPages={pagination.totalPages}
+            onPageChange={handlePageChange}
+          />
         </div>
       )}
     </main>

@@ -4,15 +4,17 @@
 import { useEffect, useState } from "react"
 import { CircleAlert, LoaderCircle, MapPin } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Pagination } from "@/components/ui/pagination"
 import { authClient } from "@/lib/auth-client"
 import { getStations } from "@/lib/api/stations"
 import AddStationDialog from "@/components/admin/AddStationDialog"
 import type { Station } from "@/types/station"
+import type { PaginationMeta } from "@/types/pagination"
 
 type StationsPageState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "success"; stations: Station[] }
+  | { status: "success"; stations: Station[]; pagination: PaginationMeta }
 
 export default function AdminStationsPage() {
   const { isPending: isSessionPending } = authClient.useSession()
@@ -21,14 +23,22 @@ export default function AdminStationsPage() {
     status: "loading",
   })
 
+  const [page, setPage] = useState(1)
   const [retryCount, setRetryCount] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
 
-    getStations(controller.signal)
-      .then((stations) => {
-        setPageState({ status: "success", stations })
+    getStations({ page }, controller.signal)
+      .then(({ items, pagination }) => {
+        // The requested page no longer exists (for example after a deletion);
+        // step back instead of showing an empty list.
+        if (items.length === 0 && page > 1) {
+          setPage(page - 1)
+          return
+        }
+
+        setPageState({ status: "success", stations: items, pagination })
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
@@ -44,7 +54,14 @@ export default function AdminStationsPage() {
       })
 
     return () => controller.abort()
-  }, [retryCount])
+  }, [page, retryCount])
+
+  function handlePageChange(nextPage: number) {
+    if (nextPage === page) return
+
+    setPageState({ status: "loading" })
+    setPage(nextPage)
+  }
 
   return (
     <main className="min-h-[calc(100vh-85px)] bg-[#F4F7FA]">
@@ -87,8 +104,8 @@ export default function AdminStationsPage() {
 
             {pageState.status === "success" && (
               <span className="rounded-full bg-[#35C77A]/15 px-3 py-1 text-sm font-medium text-[#142B45]">
-                {pageState.stations.length}{" "}
-                {pageState.stations.length === 1 ? "station" : "stations"}
+                {pageState.pagination.total}{" "}
+                {pageState.pagination.total === 1 ? "station" : "stations"}
               </span>
             )}
           </div>
@@ -175,6 +192,16 @@ export default function AdminStationsPage() {
                       </span>
                     </div>
                   ))}
+                </div>
+              )}
+
+              {pageState.pagination.totalPages > 1 && (
+                <div className="mt-5 border-t border-[#142B45]/10 pt-4">
+                  <Pagination
+                    page={page}
+                    totalPages={pageState.pagination.totalPages}
+                    onPageChange={handlePageChange}
+                  />
                 </div>
               )}
             </div>

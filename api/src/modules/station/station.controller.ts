@@ -1,5 +1,6 @@
 
 import type { Request, Response } from "express";
+import { parsePagination, buildPaginationMeta } from "../../lib/pagination.ts";
 import stationService from "./station.service.ts";
 
 const getAllStations = async (_req: Request, res: Response) => {
@@ -10,11 +11,24 @@ const getAllStations = async (_req: Request, res: Response) => {
   });
 };
 
-const getAllStationsForAdmin = async (_req: Request, res: Response) => {
-  const stations = await stationService.loadAllStations();
+const getAllStationsForAdmin = async (req: Request, res: Response) => {
+  const pagination = parsePagination(req.query);
+
+  if (pagination.status === "invalid") {
+    return res.status(400).send({ message: pagination.message });
+  }
+
+  const { stations, total } = await stationService.loadStationsPage(
+    pagination.params,
+  );
 
   res.send({
     data: stations,
+    pagination: buildPaginationMeta(
+      pagination.params.page,
+      pagination.params.limit,
+      total,
+    ),
   });
 };
 
@@ -40,7 +54,10 @@ const createStation = async (req: Request, res: Response) => {
 };
 
 const updateStation = async (req: Request, res: Response) => {
-  const result = await stationService.updateStation(req.params.id, req.body);
+  const stationId = Array.isArray(req.params.id)
+    ? (req.params.id[0] ?? "")
+    : req.params.id;
+  const result = await stationService.updateStation(stationId, req.body);
 
   if (result.status === "invalid-id") {
     return res.status(400).send({ message: "Invalid station ID." });
@@ -78,7 +95,7 @@ const updateStationStatus = async (req: Request, res: Response) => {
   }
 
   const station = await stationService.updateStationStatus(
-    req.params.id,
+    Array.isArray(req.params.id) ? (req.params.id[0] ?? "") : req.params.id,
     isActive,
   );
 

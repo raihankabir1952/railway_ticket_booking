@@ -11,8 +11,11 @@ import {
 
 import {
   getMyPayments,
+  type MyPaymentsSummary,
   type PassengerPayment,
 } from "@/lib/api/booking"
+import { Pagination } from "@/components/ui/pagination"
+import type { PaginationMeta } from "@/types/pagination"
 
 const formatMoney = (amountMinor: number) =>
   `৳${(amountMinor / 100).toLocaleString("en-BD", {
@@ -49,6 +52,9 @@ function PaymentStatusBadge({ status }: { status: string }) {
 
 export default function PassengerPaymentsPage() {
   const [payments, setPayments] = useState<PassengerPayment[]>([])
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null)
+  const [summary, setSummary] = useState<MyPaymentsSummary | null>(null)
+  const [page, setPage] = useState(1)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState("")
 
@@ -60,8 +66,18 @@ export default function PassengerPaymentsPage() {
         setIsLoading(true)
         setError("")
 
-        const data = await getMyPayments(controller.signal)
-        setPayments(data)
+        const data = await getMyPayments({ page }, controller.signal)
+
+        // The requested page no longer exists; step back instead of showing
+        // an empty list.
+        if (data.items.length === 0 && page > 1) {
+          setPage(page - 1)
+          return
+        }
+
+        setPayments(data.items)
+        setPagination(data.pagination)
+        setSummary(data.summary)
       } catch (error) {
         if (error instanceof Error && error.name !== "AbortError") {
           setError(error.message)
@@ -76,15 +92,16 @@ export default function PassengerPaymentsPage() {
     loadPayments()
 
     return () => controller.abort()
-  }, [])
+  }, [page])
 
-  const totalSuccessfulPayments = payments
-    .filter((payment) => payment.status === "SUCCEEDED")
-    .reduce((total, payment) => total + payment.amountMinor, 0)
+  function handlePageChange(nextPage: number) {
+    if (nextPage === page) return
 
-  const successfulCount = payments.filter(
-    (payment) => payment.status === "SUCCEEDED",
-  ).length
+    setPage(nextPage)
+  }
+
+  const successfulCount = summary?.successfulCount ?? 0
+  const totalSuccessfulPayments = summary?.successfulAmountMinor ?? 0
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
@@ -106,7 +123,7 @@ export default function PassengerPaymentsPage() {
       )}
 
       {/* Payment Summary */}
-      {!isLoading && !error && (
+      {!error && summary && (
         <div className="mb-8 grid gap-4 sm:grid-cols-2">
           <div className="rounded-xl border border-[#142B45]/10 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-3">
@@ -264,6 +281,16 @@ export default function PassengerPaymentsPage() {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {!isLoading && pagination && pagination.totalPages > 1 && (
+        <div className="mt-6">
+          <Pagination
+            page={page}
+            totalPages={pagination.totalPages}
+            onPageChange={handlePageChange}
+          />
         </div>
       )}
     </main>

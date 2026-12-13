@@ -3,6 +3,10 @@ import type { Request, Response } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 
 import { auth } from "../../lib/auth.ts";
+import {
+  buildPaginationMeta,
+  parsePagination,
+} from "../../lib/pagination.ts";
 import paymentService from "./payment.service.ts";
 
 
@@ -24,13 +28,25 @@ const getMyPayments = async (req: Request, res: Response) => {
       })
     }
 
-    const payments = await paymentService.getMyPayments(
+    const pagination = parsePagination(req.query)
+
+    if (pagination.status === "invalid") {
+      return res.status(400).send({ message: pagination.message })
+    }
+
+    const { page, limit } = pagination.params
+
+    const result = await paymentService.getMyPayments(
       session.user.id,
+      page,
+      limit,
     )
 
     return res.status(200).send({
       message: "Your payment history retrieved successfully.",
-      data: payments,
+      data: result.items,
+      pagination: buildPaginationMeta(page, limit, result.total),
+      summary: result.summary,
     })
   } catch (error) {
     console.error("Get passenger payments error:", error)

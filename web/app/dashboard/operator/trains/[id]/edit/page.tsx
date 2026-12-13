@@ -11,10 +11,10 @@ import TrainForm, {
 } from "@/components/operator/trains/TrainForm"
 
 import { Button } from "@/components/ui/button"
-import { getMyTrains, updateTrain } from "@/lib/api/trains"
-import type { Train } from "@/types/train"
+import { getMyTrainDetails, updateTrain } from "@/lib/api/trains"
+import type { TrainDetails } from "@/types/train"
 
-function toFormValues(train: Train): TrainFormValues {
+function toFormValues(train: TrainDetails): TrainFormValues {
   return {
     name: train.name,
     number: train.number,
@@ -34,7 +34,7 @@ export default function EditTrainPage() {
 
   const [loadResult, setLoadResult] = useState<{
     trainId: string
-    train?: Train
+    train?: TrainDetails
     error?: string
   }>()
 
@@ -47,18 +47,8 @@ export default function EditTrainPage() {
   useEffect(() => {
     const controller = new AbortController()
 
-    getMyTrains(controller.signal)
-      .then((trains) => {
-        const selectedTrain = trains.find((item) => item.id === id)
-
-        if (!selectedTrain) {
-          setLoadResult({
-            trainId: id,
-            error: "This train could not be found in your account.",
-          })
-          return
-        }
-
+    getMyTrainDetails(id, controller.signal)
+      .then((selectedTrain) => {
         setLoadResult({
           trainId: id,
           train: selectedTrain,

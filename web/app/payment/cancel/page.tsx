@@ -46,7 +46,7 @@ function CancelContent() {
       }
 
       try {
-        const payments = await getMyPayments();
+        const { items: payments } = await getMyPayments({ limit: 100 });
 
         if (!active) return;
 

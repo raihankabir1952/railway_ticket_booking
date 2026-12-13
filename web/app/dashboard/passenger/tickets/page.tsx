@@ -15,6 +15,8 @@ import {
   getMyBookings,
   type PassengerBooking,
 } from "@/lib/api/booking"
+import { Pagination } from "@/components/ui/pagination"
+import type { PaginationMeta } from "@/types/pagination"
 
 const formatMoney = (amountMinor: number) =>
   `৳${(amountMinor / 100).toLocaleString("en-BD", {
@@ -31,6 +33,8 @@ const formatDate = (date: string) =>
 
 export default function PassengerTicketsPage() {
   const [tickets, setTickets] = useState<PassengerBooking[]>([])
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null)
+  const [page, setPage] = useState(1)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState("")
 
@@ -42,15 +46,26 @@ export default function PassengerTicketsPage() {
         setIsLoading(true)
         setError("")
 
-        const data = await getMyBookings(controller.signal)
-
-        const confirmedTickets = data.filter(
-          (booking) =>
-            booking.bookingStatus === "CONFIRMED" &&
-            booking.paymentStatus === "SUCCEEDED",
+        // Only paid, confirmed bookings count as tickets; the API applies
+        // both filters while paginating.
+        const data = await getMyBookings(
+          {
+            page,
+            status: "CONFIRMED",
+            paymentStatus: "PAID",
+          },
+          controller.signal,
         )
 
-        setTickets(confirmedTickets)
+        // The requested page no longer exists; step back instead of showing
+        // an empty list.
+        if (data.items.length === 0 && page > 1) {
+          setPage(page - 1)
+          return
+        }
+
+        setTickets(data.items)
+        setPagination(data.pagination)
       } catch (error) {
         if (error instanceof Error && error.name !== "AbortError") {
           setError(error.message)
@@ -65,7 +80,13 @@ export default function PassengerTicketsPage() {
     loadTickets()
 
     return () => controller.abort()
-  }, [])
+  }, [page])
+
+  function handlePageChange(nextPage: number) {
+    if (nextPage === page) return
+
+    setPage(nextPage)
+  }
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
@@ -199,6 +220,16 @@ export default function PassengerTicketsPage() {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {!isLoading && pagination && pagination.totalPages > 1 && (
+        <div className="mt-6">
+          <Pagination
+            page={page}
+            totalPages={pagination.totalPages}
+            onPageChange={handlePageChange}
+          />
         </div>
       )}
     </main>

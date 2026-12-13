@@ -1,6 +1,11 @@
 import type { Request, Response } from "express";
+import {
+  buildPaginationMeta,
+  parsePagination,
+} from "../../lib/pagination.ts";
 import trainServices, { type TrainCreator } from "./train.service.ts";
-import type { Train } from "./train.model.ts";
+import type { MyTrainsFilter } from "./train.service.ts";
+import type { Train, TrainOffDay } from "./train.model.ts";
 
 function isTrainCreator(value: unknown): value is TrainCreator {
   if (typeof value !== "object" || value === null) return false;
@@ -39,9 +44,53 @@ function toOperatorTrainDetails(train: Train) {
   };
 }
 
+function sendValidationError(res: Response, message: string) {
+  res.status(400).json({
+    error: {
+      code: "VALIDATION_ERROR",
+      message,
+    },
+  });
+}
+
+const MY_TRAINS_FILTERS: MyTrainsFilter[] = [
+  "ALL",
+  "ACTIVE",
+  "INACTIVE",
+  "OPERATING",
+  "OFF",
+];
+
+const TRAIN_OFF_DAYS: TrainOffDay[] = [
+  "SATURDAY",
+  "SUNDAY",
+  "MONDAY",
+  "TUESDAY",
+  "WEDNESDAY",
+  "THURSDAY",
+  "FRIDAY",
+];
+
 const getAllTrains = async (req: Request, res: Response) => {
-  const trains = await trainServices.loadAllTrains();
-  res.send({ data: trains });
+  const pagination = parsePagination(req.query);
+
+  if (pagination.status === "invalid") {
+    sendValidationError(res, pagination.message);
+    return;
+  }
+
+  const { trains, total } = await trainServices.loadAllTrains(
+    pagination.params,
+  );
+
+  res.send({
+    data: trains,
+    pagination: buildPaginationMeta(
+      pagination.params.page,
+      pagination.params.limit,
+      total,
+    ),
+  });
 };
 
 function queryValue(value: unknown): string | null {
@@ -84,11 +133,20 @@ const searchTrains = async (req: Request, res: Response) => {
     return;
   }
 
+  const pagination = parsePagination(req.query);
+
+  if (pagination.status === "invalid") {
+    sendValidationError(res, pagination.message);
+    return;
+  }
+
   try {
     const result = await trainServices.loadSearchTrains(
       from,
       to,
       date,
+      pagination.params.page,
+      pagination.params.limit,
     ); if (result.status === "invalid-input") {
       res.status(400).json({
         error: {
@@ -109,7 +167,14 @@ const searchTrains = async (req: Request, res: Response) => {
       return;
     }
 
-    res.status(200).json({ data: result.trains });
+    res.status(200).json({
+      data: result.trains,
+      pagination: buildPaginationMeta(
+        pagination.params.page,
+        pagination.params.limit,
+        result.total,
+      ),
+    });
   } catch (error: unknown) {
     console.error("Failed to search trains:", error);
     res.status(500).json({
@@ -138,7 +203,7 @@ const getSearchStations = async (_req: Request, res: Response) => {
   }
 };
 
-const getMyTrains = async (_req: Request, res: Response) => {
+const getMyTrains = async (req: Request, res: Response) => {
   const creator: unknown = res.locals.trainCreator;
 
   if (!isTrainCreator(creator)) {
@@ -161,13 +226,80 @@ const getMyTrains = async (_req: Request, res: Response) => {
     return;
   }
 
-  const trains = await trainServices.loadMyTrains(creator.id);
+  const pagination = parsePagination(req.query);
+
+  if (pagination.status === "invalid") {
+    sendValidationError(res, pagination.message);
+    return;
+  }
+
+  const rawSearch = req.query.search;
+
+  if (rawSearch !== undefined && typeof rawSearch !== "string") {
+    sendValidationError(res, "search must be a single string.");
+    return;
+  }
+
+  const rawFilter = req.query.filter;
+
+  if (
+    rawFilter !== undefined &&
+    (typeof rawFilter !== "string" ||
+      !MY_TRAINS_FILTERS.includes(rawFilter as MyTrainsFilter))
+  ) {
+    sendValidationError(
+      res,
+      `filter must be one of: ${MY_TRAINS_FILTERS.join(", ")}.`,
+    );
+    return;
+  }
+
+  const rawDay = req.query.day;
+
+  if (
+    rawDay !== undefined &&
+    (typeof rawDay !== "string" ||
+      !TRAIN_OFF_DAYS.includes(rawDay as TrainOffDay))
+  ) {
+    sendValidationError(
+      res,
+      `day must be one of: ${TRAIN_OFF_DAYS.join(", ")}.`,
+    );
+    return;
+  }
+
+  const filter = rawFilter as MyTrainsFilter | undefined;
+  const day = rawDay as TrainOffDay | undefined;
+
+  if ((filter === "OPERATING" || filter === "OFF") && !day) {
+    sendValidationError(
+      res,
+      "day is required when filtering by OPERATING or OFF.",
+    );
+    return;
+  }
+
+  const result = await trainServices.loadMyTrains(creator.id, {
+    ...pagination.params,
+    ...(typeof rawSearch === "string" && rawSearch.trim()
+      ? { search: rawSearch.trim() }
+      : {}),
+    ...(filter ? { filter } : {}),
+    ...(day ? { day } : {}),
+  });
+
   res.json({
     message: "My trains retrieved successfully",
-    data: trains.map((train) => ({
+    data: result.trains.map((train) => ({
       ...toTrainDetail(train),
       operatorId: train.operatorId,
     })),
+    pagination: buildPaginationMeta(
+      pagination.params.page,
+      pagination.params.limit,
+      result.total,
+    ),
+    ...(result.summary ? { summary: result.summary } : {}),
   });
 };
 

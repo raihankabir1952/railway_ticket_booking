@@ -1,5 +1,6 @@
 
 import { ObjectId } from "mongodb";
+import type { PaginationParams } from "../../lib/pagination.ts";
 import { stationCollection, type Station } from "./station.model.ts";
 
 interface CreateStationInput {
@@ -84,6 +85,25 @@ function validateStationInput(
 
 const loadAllStations = async (): Promise<Station[]> => {
   return stationCollection.find().sort({ createdAt: -1 }).toArray();
+};
+
+// Admin list endpoint: one page of stations plus the unfiltered total.
+const loadStationsPage = async (
+  params: PaginationParams,
+): Promise<{ stations: Station[]; total: number }> => {
+  const { page, limit } = params;
+
+  const [stations, total] = await Promise.all([
+    stationCollection
+      .find()
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .toArray(),
+    stationCollection.countDocuments(),
+  ]);
+
+  return { stations, total };
 };
 
 const loadActiveStations = async (): Promise<Station[]> => {
@@ -218,6 +238,7 @@ const updateStationStatus = async (
 
 export default {
   loadAllStations,
+  loadStationsPage,
   loadActiveStations,
   createStation,
   updateStation,

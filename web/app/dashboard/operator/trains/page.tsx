@@ -23,8 +23,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { Pagination } from "@/components/ui/pagination"
 import { deleteTrain, getMyTrains } from "@/lib/api/trains"
 import type { Train } from "@/types/train"
+import type { PaginationMeta } from "@/types/pagination"
 import { toast } from "sonner"
 
 function formatFare(amountMinor: number): string {
@@ -203,6 +205,8 @@ function TrainCard({
 
 export default function MyTrainsPage() {
   const [trains, setTrains] = useState<Train[]>([])
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null)
+  const [page, setPage] = useState(1)
   const [isLoading, setIsLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState("")
   const [reloadKey, setReloadKey] = useState(0)
@@ -212,8 +216,19 @@ export default function MyTrainsPage() {
   useEffect(() => {
     const controller = new AbortController()
 
-    getMyTrains(controller.signal)
-      .then(setTrains)
+    getMyTrains({ page }, controller.signal)
+      .then(({ items, pagination: meta }) => {
+        // The requested page no longer exists (for example after deleting the
+        // last train on the final page); step back instead of showing an
+        // empty list.
+        if (items.length === 0 && page > 1) {
+          setPage(page - 1)
+          return
+        }
+
+        setTrains(items)
+        setPagination(meta)
+      })
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === "AbortError") return
         setErrorMessage(
@@ -225,7 +240,13 @@ export default function MyTrainsPage() {
       })
 
     return () => controller.abort()
-  }, [reloadKey])
+  }, [page, reloadKey])
+
+  function handlePageChange(nextPage: number) {
+    if (nextPage === page) return
+
+    setPage(nextPage)
+  }
 
   async function confirmTrainDeletion() {
     if (!pendingDeletion || deletingTrainId) return
@@ -235,10 +256,9 @@ export default function MyTrainsPage() {
 
     try {
       await deleteTrain(trainToDelete.id)
-      setTrains((currentTrains) =>
-        currentTrains.filter((train) => train.id !== trainToDelete.id),
-      )
       setPendingDeletion(null)
+      // Refetch the current page so counts and totals stay accurate.
+      setReloadKey((key) => key + 1)
       toast.success("Train deleted successfully.")
     } catch (error: unknown) {
       toast.error(
@@ -263,7 +283,10 @@ export default function MyTrainsPage() {
         <div className="flex flex-wrap items-center gap-3">
           {!isLoading && !errorMessage && (
             <span className="rounded-full bg-[#12643F] px-4 py-2 text-sm font-semibold text-[#8AE5B1]">
-              {trains.length} {trains.length === 1 ? "Train" : "Trains"}
+              {pagination?.total ?? trains.length}{" "}
+              {(pagination?.total ?? trains.length) === 1
+                ? "Train"
+                : "Trains"}
             </span>
           )}
           <Button
@@ -343,16 +366,29 @@ export default function MyTrainsPage() {
           </Button>
         </section>
       ) : (
-        <ul className="mx-auto w-full max-w-[1280px] space-y-4">
-          {trains.map((train) => (
-            <TrainCard
-              key={train.id}
-              train={train}
-              isDeleting={deletingTrainId !== null}
-              onDelete={setPendingDeletion}
-            />
-          ))}
-        </ul>
+        <>
+          <ul className="mx-auto w-full max-w-[1280px] space-y-4">
+            {trains.map((train) => (
+              <TrainCard
+                key={train.id}
+                train={train}
+                isDeleting={deletingTrainId !== null}
+                onDelete={setPendingDeletion}
+              />
+            ))}
+          </ul>
+
+          {pagination && pagination.totalPages > 1 && (
+            <div className="mx-auto mt-6 w-full max-w-[1280px]">
+              <Pagination
+                tone="dark"
+                page={page}
+                totalPages={pagination.totalPages}
+                onPageChange={handlePageChange}
+              />
+            </div>
+          )}
+        </>
       )}
 
       <AlertDialog

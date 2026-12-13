@@ -1,7 +1,7 @@
 
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import {
   AlertCircle,
@@ -17,10 +17,16 @@ import {
   Zap,
 } from "lucide-react"
 
-import { getMyTrains } from "@/lib/api/trains"
+import {
+  getMyTrains,
+  type MyTrainsFilter,
+  type MyTrainsSummary,
+} from "@/lib/api/trains"
+import { Pagination } from "@/components/ui/pagination"
+import type { PaginationMeta } from "@/types/pagination"
 import type { Train, TrainOffDay } from "@/types/train"
 
-type FilterType = "ALL" | "ACTIVE" | "INACTIVE" | "OPERATING" | "OFF"
+type FilterType = MyTrainsFilter
 
 const weekdays: { key: TrainOffDay; label: string }[] = [
   { key: "SATURDAY", label: "Saturday" },
@@ -276,12 +282,33 @@ function ScheduleCard({ train }: { train: Train }) {
 
 export default function OperatorSchedulesPage() {
   const [trains, setTrains] = useState<Train[]>([])
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null)
+  const [summary, setSummary] = useState<MyTrainsSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [search, setSearch] = useState("")
+  const [debouncedSearch, setDebouncedSearch] = useState("")
   const [filter, setFilter] = useState<FilterType>("ALL")
+  const [page, setPage] = useState(1)
 
   const today = getToday()
+
+  // Debounce keystrokes so a request is not sent on every character.
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 300)
+
+    return () => clearTimeout(timer)
+  }, [search])
+
+  // Changing the search or filter returns to the first page. This runs during
+  // render so the fetch below never uses the stale page.
+  const queryKey = `${debouncedSearch.trim()}|${filter}`
+  const [lastQueryKey, setLastQueryKey] = useState(queryKey)
+
+  if (lastQueryKey !== queryKey) {
+    setLastQueryKey(queryKey)
+    if (page !== 1) setPage(1)
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -291,8 +318,27 @@ export default function OperatorSchedulesPage() {
         setLoading(true)
         setError("")
 
-        const data = await getMyTrains(controller.signal)
-        setTrains(data)
+        const data = await getMyTrains(
+          {
+            page,
+            search: debouncedSearch.trim() || undefined,
+            filter,
+            day: today,
+          },
+          controller.signal,
+        )
+
+        // The requested page no longer exists; step back instead of showing
+        // an empty list.
+        if (data.items.length === 0 && page > 1) {
+          setPage(page - 1)
+          return
+        }
+
+        setTrains(data.items)
+        setPagination(data.pagination)
+
+        if (data.summary) setSummary(data.summary)
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return
 
@@ -311,56 +357,22 @@ export default function OperatorSchedulesPage() {
     loadTrains()
 
     return () => controller.abort()
-  }, [])
+  }, [page, debouncedSearch, filter, today])
 
-  const stats = useMemo(() => {
-    const active = trains.filter((train) => train.status === "ACTIVE")
-    const inactive = trains.filter((train) => train.status === "INACTIVE")
+  function handlePageChange(nextPage: number) {
+    if (nextPage === page) return
 
-    const operating = active.filter(
-      (train) => !(train.offDays ?? []).includes(today),
-    )
+    setPage(nextPage)
+  }
 
-    const offToday = active.filter((train) =>
-      (train.offDays ?? []).includes(today),
-    )
-
-    return {
-      total: trains.length,
-      operating: operating.length,
-      off: offToday.length,
-      inactive: inactive.length,
-    }
-  }, [trains, today])
-
-  const filteredTrains = useMemo(() => {
-    const query = search.trim().toLowerCase()
-
-    return trains.filter((train) => {
-      const matchesSearch =
-        !query ||
-        train.name.toLowerCase().includes(query) ||
-        train.number.toLowerCase().includes(query) ||
-        train.origin.toLowerCase().includes(query) ||
-        train.destination.toLowerCase().includes(query)
-
-      const offDays = train.offDays ?? []
-      const isOff = offDays.includes(today)
-
-      const matchesFilter =
-        filter === "ALL" ||
-        (filter === "ACTIVE" && train.status === "ACTIVE") ||
-        (filter === "INACTIVE" && train.status === "INACTIVE") ||
-        (filter === "OPERATING" &&
-          train.status === "ACTIVE" &&
-          !isOff) ||
-        (filter === "OFF" &&
-          train.status === "ACTIVE" &&
-          isOff)
-
-      return matchesSearch && matchesFilter
-    })
-  }, [trains, search, filter, today])
+  // The API summarises every train of the operator, independent of the
+  // current page or filters.
+  const stats = {
+    total: summary?.total ?? 0,
+    operating: summary?.operatingToday ?? 0,
+    off: summary?.offToday ?? 0,
+    inactive: summary?.inactive ?? 0,
+  }
 
   const filters: { label: string; value: FilterType }[] = [
     { label: "All Trains", value: "ALL" },
@@ -465,7 +477,8 @@ export default function OperatorSchedulesPage() {
             </div>
 
             <span className="text-sm font-medium text-slate-500">
-              {filteredTrains.length} of {trains.length} trains
+              {pagination?.total ?? trains.length} of{" "}
+              {summary?.total ?? trains.length} trains
             </span>
           </div>
 
@@ -543,18 +556,18 @@ export default function OperatorSchedulesPage() {
                   Try Again
                 </button>
               </div>
-            ) : filteredTrains.length === 0 ? (
+            ) : trains.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center">
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
                   <TrainFront size={25} />
                 </div>
                 <h3 className="mt-4 text-base font-bold text-[#142B45]">
-                  {trains.length === 0
+                  {summary?.total === 0
                     ? "No trains added yet"
                     : "No matching schedules"}
                 </h3>
                 <p className="mt-2 text-sm text-slate-500">
-                  {trains.length === 0
+                  {summary?.total === 0
                     ? "Your registered trains will appear here once you add one."
                     : "Try changing your search or selecting another filter."}
                 </p>
@@ -573,12 +586,22 @@ export default function OperatorSchedulesPage() {
               </div>
             ) : (
               <div className="grid gap-5 lg:grid-cols-2">
-                {filteredTrains.map((train) => (
+                {trains.map((train) => (
                   <ScheduleCard key={train.id} train={train} />
                 ))}
               </div>
             )}
           </div>
+
+          {!loading && pagination && pagination.totalPages > 1 && (
+            <div className="mt-6">
+              <Pagination
+                page={page}
+                totalPages={pagination.totalPages}
+                onPageChange={handlePageChange}
+              />
+            </div>
+          )}
         </section>
 
         <p className="pb-3 text-center text-xs text-slate-400">

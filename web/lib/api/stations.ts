@@ -5,6 +5,8 @@ import type {
   CreateStationInput,
   UpdateStationInput,
 } from "@/types/station";
+import type { Paginated } from "@/types/pagination";
+import { pageParams, toPaginated } from "@/lib/api/pagination";
 
 const apiBaseUrl = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
@@ -102,11 +104,13 @@ export async function getTrainSearchStations(
   return payload.data;
 }
 
-// Admin: Load all stations
+// Admin: Load one page of stations
 export async function getStations(
+  options: { page?: number; limit?: number } = {},
   signal?: AbortSignal,
-): Promise<Station[]> {
-  const response = await fetch(`${stationsEndpoint}/admin`, {
+): Promise<Paginated<Station>> {
+  const params = pageParams(options.page ?? 1, options.limit);
+  const response = await fetch(`${stationsEndpoint}/admin?${params.toString()}`, {
     cache: "no-store",
     credentials: "include",
     signal,
@@ -117,12 +121,13 @@ export async function getStations(
   }
 
   const payload: unknown = await response.json();
+  const pagination = isRecord(payload) ? payload.pagination : undefined;
 
   if (!isStationsResponse(payload)) {
     throw new Error("The stations service returned unexpected data.");
   }
 
-  return payload.data;
+  return toPaginated(payload.data, pagination);
 }
 
 // Admin: Create station

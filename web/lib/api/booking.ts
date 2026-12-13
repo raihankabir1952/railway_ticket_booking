@@ -1,7 +1,28 @@
 
+import type { Paginated } from "@/types/pagination";
+import { DEFAULT_PAGE_LIMIT, toPaginated } from "@/lib/api/pagination";
+
 const apiBaseUrl = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function buildListParams(
+  options: Record<string, string | number | undefined>,
+): URLSearchParams {
+  const params = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(options)) {
+    if (value !== undefined && value !== "") {
+      params.set(key, String(value));
+    }
+  }
+
+  return params;
+}
 
 interface CreateBookingInput {
   trainId: string;
@@ -274,11 +295,26 @@ export interface OperatorBooking {
   createdAt: string;
 }
 
+export interface OperatorBookingsOptions {
+  page: number;
+  limit: number;
+  search?: string;
+  status?: string;
+}
+
 export async function getOperatorBookings(
+  options: OperatorBookingsOptions,
   signal?: AbortSignal,
-): Promise<OperatorBooking[]> {
+): Promise<Paginated<OperatorBooking>> {
+  const params = buildListParams({
+    page: options.page,
+    limit: options.limit,
+    search: options.search?.trim() || undefined,
+    status: options.status || undefined,
+  });
+
   const response = await fetch(
-    `${apiBaseUrl}/api/v1/bookings/operator`,
+    `${apiBaseUrl}/api/v1/bookings/operator?${params.toString()}`,
     {
       method: "GET",
       credentials: "include",
@@ -291,12 +327,14 @@ export async function getOperatorBookings(
     throw new Error(await getApiError(response));
   }
 
-  const payload: {
-    message: string;
-    data: OperatorBooking[];
-  } = await response.json();
+  const payload: unknown = await response.json();
+  const pagination = isRecord(payload) ? payload.pagination : undefined;
 
-  return payload.data;
+  if (!isRecord(payload) || !Array.isArray(payload.data)) {
+    throw new Error("The bookings service returned data in an unexpected format.");
+  }
+
+  return toPaginated(payload.data as OperatorBooking[], pagination);
 }
 
 export interface PassengerBooking {
@@ -323,11 +361,26 @@ export interface PassengerBooking {
   createdAt: string;
 }
 
+export interface MyBookingsOptions {
+  page?: number;
+  limit?: number;
+  status?: string;
+  paymentStatus?: "PAID" | "UNPAID";
+}
+
 export async function getMyBookings(
+  options: MyBookingsOptions = {},
   signal?: AbortSignal,
-): Promise<PassengerBooking[]> {
+): Promise<Paginated<PassengerBooking>> {
+  const params = buildListParams({
+    page: options.page ?? 1,
+    limit: options.limit ?? DEFAULT_PAGE_LIMIT,
+    status: options.status || undefined,
+    paymentStatus: options.paymentStatus || undefined,
+  });
+
   const response = await fetch(
-    `${apiBaseUrl}/api/v1/bookings/my-bookings`,
+    `${apiBaseUrl}/api/v1/bookings/my-bookings?${params.toString()}`,
     {
       method: "GET",
       credentials: "include",
@@ -340,12 +393,14 @@ export async function getMyBookings(
     throw new Error(await getApiError(response));
   }
 
-  const payload: {
-    message: string;
-    data: PassengerBooking[];
-  } = await response.json();
+  const payload: unknown = await response.json();
+  const pagination = isRecord(payload) ? payload.pagination : undefined;
 
-  return payload.data;
+  if (!isRecord(payload) || !Array.isArray(payload.data)) {
+    throw new Error("The bookings service returned data in an unexpected format.");
+  }
+
+  return toPaginated(payload.data as PassengerBooking[], pagination);
 }
 
 
@@ -370,11 +425,60 @@ export interface PassengerPayment {
   paymentDate: string;
 }
 
+export interface MyPaymentsSummary {
+  successfulCount: number;
+  successfulAmountMinor: number;
+}
+
+export interface PassengerPaymentHistory extends Paginated<PassengerPayment> {
+  summary: MyPaymentsSummary;
+}
+
+export interface MyPaymentsOptions {
+  page?: number;
+  limit?: number;
+}
+
+function readPaymentSummary(
+  summary: unknown,
+  data: PassengerPayment[],
+): MyPaymentsSummary {
+  if (
+    isRecord(summary) &&
+    typeof summary.successfulCount === "number" &&
+    typeof summary.successfulAmountMinor === "number"
+  ) {
+    return {
+      successfulCount: summary.successfulCount,
+      successfulAmountMinor: summary.successfulAmountMinor,
+    };
+  }
+
+  // Older API versions only returned the rows; fall back to the visible page.
+  return data.reduce<MyPaymentsSummary>(
+    (totals, payment) => {
+      if (payment.status === "SUCCEEDED") {
+        totals.successfulCount += 1;
+        totals.successfulAmountMinor += payment.amountMinor;
+      }
+
+      return totals;
+    },
+    { successfulCount: 0, successfulAmountMinor: 0 },
+  );
+}
+
 export async function getMyPayments(
+  options: MyPaymentsOptions = {},
   signal?: AbortSignal,
-): Promise<PassengerPayment[]> {
+): Promise<PassengerPaymentHistory> {
+  const params = buildListParams({
+    page: options.page ?? 1,
+    limit: options.limit ?? DEFAULT_PAGE_LIMIT,
+  });
+
   const response = await fetch(
-    `${apiBaseUrl}/api/v1/payments/my-payments`,
+    `${apiBaseUrl}/api/v1/payments/my-payments?${params.toString()}`,
     {
       method: "GET",
       credentials: "include",
@@ -387,12 +491,20 @@ export async function getMyPayments(
     throw new Error(await getApiError(response));
   }
 
-  const payload: {
-    message: string;
-    data: PassengerPayment[];
-  } = await response.json();
+  const payload: unknown = await response.json();
 
-  return payload.data;
+  if (!isRecord(payload) || !Array.isArray(payload.data)) {
+    throw new Error(
+      "The payments service returned data in an unexpected format.",
+    );
+  }
+
+  const data = payload.data as PassengerPayment[];
+
+  return {
+    ...toPaginated(data, payload.pagination),
+    summary: readPaymentSummary(payload.summary, data),
+  };
 }
 
 

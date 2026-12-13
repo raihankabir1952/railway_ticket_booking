@@ -11,6 +11,7 @@ import {
   XCircle,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Pagination } from "@/components/ui/pagination"
 import {
   approveStationRequest,
   getStationRequests,
@@ -20,18 +21,24 @@ import type {
   StationRequest,
   StationRequestStatus,
 } from "@/types/station-request"
+import type { PaginationMeta } from "@/types/pagination"
 import { toast } from "sonner"
 
 type PageState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "success"; requests: StationRequest[] }
+  | {
+      status: "success"
+      requests: StationRequest[]
+      pagination: PaginationMeta
+    }
 
 export default function AdminStationRequestsPage() {
   const [pageState, setPageState] = useState<PageState>({
     status: "loading",
   })
 
+  const [page, setPage] = useState(1)
   const [retryCount, setRetryCount] = useState(0)
 
   const [processingRequest, setProcessingRequest] = useState<{
@@ -42,11 +49,19 @@ export default function AdminStationRequestsPage() {
   useEffect(() => {
     const controller = new AbortController()
 
-    getStationRequests(controller.signal)
-      .then((requests) => {
+    getStationRequests({ page }, controller.signal)
+      .then(({ items, pagination }) => {
+        // The requested page no longer exists; step back instead of showing
+        // an empty list.
+        if (items.length === 0 && page > 1) {
+          setPage(page - 1)
+          return
+        }
+
         setPageState({
           status: "success",
-          requests,
+          requests: items,
+          pagination,
         })
       })
       .catch((error: unknown) => {
@@ -66,7 +81,14 @@ export default function AdminStationRequestsPage() {
       })
 
     return () => controller.abort()
-  }, [retryCount])
+  }, [page, retryCount])
+
+  function handlePageChange(nextPage: number) {
+    if (nextPage === page) return
+
+    setPageState({ status: "loading" })
+    setPage(nextPage)
+  }
 
   async function handleRequestAction(
     requestId: string,
@@ -89,7 +111,7 @@ export default function AdminStationRequestsPage() {
         if (current.status !== "success") return current
 
         return {
-          status: "success",
+          ...current,
           requests: current.requests.map((request) =>
             request._id === requestId ? updatedRequest : request,
           ),
@@ -166,8 +188,8 @@ export default function AdminStationRequestsPage() {
 
             {pageState.status === "success" && (
               <span className="rounded-full bg-[#35C77A]/15 px-3 py-1 text-sm font-medium text-[#142B45]">
-                {pageState.requests.length}{" "}
-                {pageState.requests.length === 1
+                {pageState.pagination.total}{" "}
+                {pageState.pagination.total === 1
                   ? "request"
                   : "requests"}
               </span>
@@ -348,6 +370,16 @@ export default function AdminStationRequestsPage() {
                       </article>
                     )
                   })}
+                </div>
+              )}
+
+              {pageState.pagination.totalPages > 1 && (
+                <div className="mt-5 border-t border-[#142B45]/10 pt-4">
+                  <Pagination
+                    page={page}
+                    totalPages={pageState.pagination.totalPages}
+                    onPageChange={handlePageChange}
+                  />
                 </div>
               )}
             </div>

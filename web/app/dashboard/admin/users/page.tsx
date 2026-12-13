@@ -3,29 +3,39 @@
 import { useEffect, useState } from "react"
 import { CircleAlert, LoaderCircle, UsersRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Pagination } from "@/components/ui/pagination"
 import UsersTable from "@/components/admin/users/UsersTable"
 import { authClient } from "@/lib/auth-client"
 import { getUsers } from "@/lib/api/users"
 import type { User, UserRole } from "@/types/user"
+import type { PaginationMeta } from "@/types/pagination"
 
 type UsersPageState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "success"; users: User[] }
+  | { status: "success"; users: User[]; pagination: PaginationMeta }
 
 export default function AdminUsersPage() {
   const { data: session, isPending: isSessionPending } = authClient.useSession()
   const [pageState, setPageState] = useState<UsersPageState>({
     status: "loading",
   })
+  const [page, setPage] = useState(1)
   const [retryCount, setRetryCount] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
 
-    getUsers(controller.signal)
-      .then((users) => {
-        setPageState({ status: "success", users })
+    getUsers({ page }, controller.signal)
+      .then(({ items, pagination }) => {
+        // The requested page no longer exists (for example after a deletion);
+        // step back instead of showing an empty list.
+        if (items.length === 0 && page > 1) {
+          setPage(page - 1)
+          return
+        }
+
+        setPageState({ status: "success", users: items, pagination })
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
@@ -41,7 +51,14 @@ export default function AdminUsersPage() {
       })
 
     return () => controller.abort()
-  }, [retryCount])
+  }, [page, retryCount])
+
+  function handlePageChange(nextPage: number) {
+    if (nextPage === page) return
+
+    setPageState({ status: "loading" })
+    setPage(nextPage)
+  }
 
   function handleRoleUpdated(userId: string, role: UserRole) {
     setPageState((currentState) => {
@@ -86,8 +103,8 @@ export default function AdminUsersPage() {
             </h2>
             {pageState.status === "success" && (
               <span className="rounded-full bg-[#35C77A]/15 px-3 py-1 text-sm font-medium text-[#142B45]">
-                {pageState.users.length}{" "}
-                {pageState.users.length === 1 ? "user" : "users"}
+                {pageState.pagination.total}{" "}
+                {pageState.pagination.total === 1 ? "user" : "users"}
               </span>
             )}
           </div>
@@ -136,13 +153,25 @@ export default function AdminUsersPage() {
           )}
 
           {pageState.status === "success" && (
-            <UsersTable
-              users={pageState.users}
-              currentUserId={
-                isSessionPending ? null : (session?.user.id ?? null)
-              }
-              onRoleUpdated={handleRoleUpdated}
-            />
+            <>
+              <UsersTable
+                users={pageState.users}
+                currentUserId={
+                  isSessionPending ? null : (session?.user.id ?? null)
+                }
+                onRoleUpdated={handleRoleUpdated}
+              />
+
+              {pageState.pagination.totalPages > 1 && (
+                <div className="border-t border-[#142B45]/10 px-5 py-4 sm:px-6">
+                  <Pagination
+                    page={page}
+                    totalPages={pageState.pagination.totalPages}
+                    onPageChange={handlePageChange}
+                  />
+                </div>
+              )}
+            </>
           )}
         </section>
       </div>

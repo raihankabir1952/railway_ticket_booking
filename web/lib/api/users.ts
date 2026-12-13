@@ -1,4 +1,6 @@
 import type { User, UserRole } from "@/types/user"
+import type { Paginated } from "@/types/pagination"
+import { pageParams, toPaginated } from "@/lib/api/pagination"
 
 const apiBaseUrl = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
@@ -31,8 +33,12 @@ function isUsersResponse(value: unknown): value is { data: User[] } {
   return isRecord(value) && Array.isArray(value.data) && value.data.every(isUser)
 }
 
-export async function getUsers(signal?: AbortSignal): Promise<User[]> {
-  const response = await fetch(usersEndpoint, {
+export async function getUsers(
+  options: { page?: number; limit?: number } = {},
+  signal?: AbortSignal,
+): Promise<Paginated<User>> {
+  const params = pageParams(options.page ?? 1, options.limit)
+  const response = await fetch(`${usersEndpoint}?${params.toString()}`, {
     cache: "no-store",
     credentials: "include",
     signal,
@@ -50,11 +56,13 @@ export async function getUsers(signal?: AbortSignal): Promise<User[]> {
     throw new Error("The users service returned invalid JSON.")
   }
 
+  const pagination = isRecord(payload) ? payload.pagination : undefined
+
   if (!isUsersResponse(payload)) {
     throw new Error("The users service returned data in an unexpected format.")
   }
 
-  return payload.data
+  return toPaginated(payload.data, pagination)
 }
 
 export async function updateUserRole(
