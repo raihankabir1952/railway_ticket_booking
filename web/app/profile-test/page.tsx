@@ -21,7 +21,7 @@ export default function ProfileTestPage() {
       });
 
       if (error) {
-        setMessage(error.message);
+        setMessage(error.message || "Could not update profile.");
         return;
       }
 

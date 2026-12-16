@@ -9,6 +9,7 @@ import {
   MapPin,
   MapPinPlus,
   TrainFront,
+  UserRound,
   UsersRound,
 } from "lucide-react"
 import {
@@ -52,6 +53,16 @@ const navigationSections = [
         label: "Station Requests",
         href: "/dashboard/admin/station-requests",
         icon: MapPinPlus,
+      },
+    ],
+  },
+  {
+    label: "Account",
+    items: [
+      {
+        label: "Profile",
+        href: "/dashboard/admin/profile",
+        icon: UserRound,
       },
     ],
   },

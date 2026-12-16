@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
 import {
   ChevronDown,
@@ -29,12 +29,9 @@ interface CatalogResult {
 const selectClassName =
   "h-12 w-full appearance-none rounded-xl border border-[#D6E0E8] bg-[#F7FAFC] pl-4 pr-10 text-sm font-semibold text-[#142B45] outline-none transition focus:border-[#35C77A] focus:bg-white focus:ring-4 focus:ring-[#35C77A]/10 disabled:cursor-not-allowed disabled:opacity-60"
 
-const heroFacts = [
-  "Active trains only",
-  "Full-route fares in BDT",
-  "Weekly off-day schedule",
-  "Advisory seat counts",
-]
+interface TrainCatalogProps {
+  hero: ReactNode
+}
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error) {
@@ -54,7 +51,7 @@ function errorMessage(error: unknown): string {
   return "The train list could not be loaded. Please try again."
 }
 
-export default function TrainCatalog() {
+export default function TrainCatalog({ hero }: TrainCatalogProps) {
   const [stations, setStations] = useState<TrainSearchStation[]>([])
   const [stationsUnavailable, setStationsUnavailable] = useState(false)
 
@@ -168,99 +165,7 @@ export default function TrainCatalog() {
         className="pointer-events-none absolute -right-40 top-[680px] size-[460px] rounded-full bg-[#142B45]/10 blur-[130px]"
       />
 
-      {/* Hero band */}
-      <section
-        aria-labelledby="trains-heading"
-        className="relative isolate overflow-hidden bg-[#0F2337]"
-      >
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-[linear-gradient(135deg,#0C1D30_0%,#142B45_48%,#1C3E60_100%)]"
-        />
-
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.06]"
-          style={{
-            backgroundImage:
-              "radial-gradient(#FFFFFF 1px, transparent 1px)",
-            backgroundSize: "28px 28px",
-          }}
-        />
-
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-28 right-[-10%] size-[440px] rounded-full bg-[#35C77A]/20 blur-[130px]"
-        />
-
-        <TrainFront
-          aria-hidden="true"
-          size={340}
-          strokeWidth={0.8}
-          className="pointer-events-none absolute -right-10 top-10 hidden text-white/[0.05] lg:block"
-        />
-
-        <div className="relative z-10 mx-auto w-full max-w-6xl px-4 pt-12 pb-24 sm:px-6 sm:pt-16 sm:pb-28 lg:px-8">
-          <div className="flex flex-col gap-9 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-2xl">
-              <span className="inline-flex items-center gap-2 rounded-full border border-[#35C77A]/30 bg-[#35C77A]/10 px-4 py-1.5 text-[11px] font-bold tracking-[0.16em] text-[#72E8A6] uppercase">
-                <span className="size-1.5 rounded-full bg-[#35C77A] shadow-[0_0_10px_#35C77A]" />
-                RailWay Train Catalog
-              </span>
-
-              <h1
-                id="trains-heading"
-                className="mt-4 text-3xl leading-tight font-bold tracking-tight text-white sm:text-4xl lg:text-[2.75rem]"
-              >
-                Available Trains
-              </h1>
-
-              <p className="mt-3 max-w-xl text-sm leading-6 text-[#C3D2E1] sm:text-base sm:leading-7">
-                Browse the trains that are currently running. Full-route fares
-                and weekly schedules are shown below; open a train to check live
-                seat availability for your journey.
-              </p>
-
-              <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
-                <Link
-                  href="/#search-form"
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#35C77A] px-5 text-sm font-bold text-[#0B1929] shadow-[0_10px_24px_-12px_rgba(53,199,122,0.9)] transition-colors hover:bg-[#4AD88C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35C77A]"
-                >
-                  <Search aria-hidden="true" size={16} />
-                  Search by route
-                </Link>
-
-                <span className="text-xs font-medium text-[#93A9BD]">
-                  No account needed to browse
-                </span>
-              </div>
-            </div>
-
-            {/* Small context panel, desktop only */}
-            <div className="hidden w-full max-w-xs shrink-0 rounded-2xl border border-white/15 bg-white/[0.06] p-5 backdrop-blur-sm lg:block">
-              <p className="flex items-center gap-2 text-[11px] font-bold tracking-[0.14em] text-[#9DB1C4] uppercase">
-                <TrainFront aria-hidden="true" size={14} className="text-[#35C77A]" />
-                What you will find
-              </p>
-
-              <ul className="mt-4 space-y-2.5">
-                {heroFacts.map((fact) => (
-                  <li
-                    key={fact}
-                    className="flex items-center gap-2.5 text-sm text-[#DCE7F1]"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="size-1.5 shrink-0 rounded-full bg-[#35C77A]"
-                    />
-                    {fact}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
+      {hero}
 
       {/* Content */}
       <div className="relative z-10 mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6 lg:px-8">

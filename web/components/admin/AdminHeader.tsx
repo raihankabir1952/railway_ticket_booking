@@ -21,7 +21,11 @@ export default function AdminHeader({
 }: AdminHeaderProps) {
   const pathname = usePathname()
   const title =
-    pathname === "/dashboard/admin/users" ? "Manage Users" : "Dashboard"
+    pathname === "/dashboard/admin/users"
+      ? "Manage Users"
+      : pathname === "/dashboard/admin/profile"
+        ? "Profile"
+        : "Dashboard"
   const initials =
     user.name
       .trim()

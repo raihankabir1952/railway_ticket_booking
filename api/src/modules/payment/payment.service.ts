@@ -117,19 +117,21 @@ const startPayment = async (input: StartPaymentInput) => {
   await paymentsCollection.insertOne(payment);
 
   try {
+    // Diagnostic log
+    console.log("SSLCommerz environment check:", {
+      hasStoreId: Boolean(process.env.SSLCOMMERZ_STORE_ID),
+      storeIdLength: process.env.SSLCOMMERZ_STORE_ID?.length,
+      hasStorePassword: Boolean(process.env.SSLCOMMERZ_STORE_PASSWORD),
+      passwordLength: process.env.SSLCOMMERZ_STORE_PASSWORD?.length,
+      isLive: process.env.SSLCOMMERZ_STORE_IS_LIVE,
+    });
+
     // 10. Initialize SSLCommerz
     const sslcz = new SSLCommerzPayment(
       process.env.SSLCOMMERZ_STORE_ID!,
       process.env.SSLCOMMERZ_STORE_PASSWORD!,
       process.env.SSLCOMMERZ_STORE_IS_LIVE === "true",
     );
-
-    console.log("SSLCommerz customer field check:", {
-      cus_name: Boolean(customer.name?.trim()),
-      cus_email: Boolean(customer.email?.trim()),
-      cus_phone: Boolean(customer.phoneNumber?.trim()),
-      cus_country: "Bangladesh",
-    });
 
     const apiResponse = await sslcz.init({
       total_amount: totalAmount.toFixed(2),
@@ -159,6 +161,8 @@ const startPayment = async (input: StartPaymentInput) => {
         cus_city: customer.city,
       }),
     });
+    console.log("SSLCommerz raw response:");
+    console.dir(apiResponse, { depth: 5 });
 
     console.log("SSLCommerz init response:", {
       status: apiResponse.status,
@@ -857,7 +861,7 @@ const getAdminMonthlySummary = async () => {
   // Start of the last 12 months in Bangladesh time
   const startDate = new Date(
     Date.UTC(currentYear, currentMonth - 11, 1) -
-      6 * 60 * 60 * 1000,
+    6 * 60 * 60 * 1000,
   );
 
   // 1. Monthly bookings

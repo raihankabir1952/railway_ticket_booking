@@ -1,4 +1,4 @@
-import type { User, UserRole } from "@/types/user"
+import type { Profile, ProfileUpdateInput, User, UserRole } from "@/types/user"
 import type { Paginated } from "@/types/pagination"
 import { pageParams, toPaginated } from "@/lib/api/pagination"
 
@@ -98,4 +98,60 @@ export async function updateUserRole(
 
     throw new Error(message)
   }
+}
+
+function isProfile(value: unknown): value is Profile {
+  return (
+    isRecord(value) &&
+    typeof value.name === "string" &&
+    typeof value.email === "string" &&
+    typeof value.phoneNumber === "string" &&
+    typeof value.city === "string" &&
+    typeof value.address === "string" &&
+    isUserRole(value.role) &&
+    (value.createdAt === null || typeof value.createdAt === "string")
+  )
+}
+
+/**
+ * Updates the authenticated user's own profile. The server derives the
+ * target account from the session cookie; email and role are never sent.
+ */
+export async function updateOwnProfile(
+  input: ProfileUpdateInput,
+): Promise<Profile> {
+  const response = await fetch(`${usersEndpoint}/me`, {
+    method: "PATCH",
+    cache: "no-store",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(input),
+  })
+
+  let payload: unknown
+
+  try {
+    payload = await response.json()
+  } catch {
+    payload = undefined
+  }
+
+  if (!response.ok) {
+    const message =
+      isRecord(payload) && typeof payload.error === "string"
+        ? payload.error
+        : `The users service returned HTTP ${response.status}.`
+
+    throw new Error(message)
+  }
+
+  if (!isRecord(payload) || !isProfile(payload.data)) {
+    throw new Error(
+      "The users service returned data in an unexpected format.",
+    )
+  }
+
+  return payload.data
 }

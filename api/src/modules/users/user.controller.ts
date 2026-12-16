@@ -73,7 +73,45 @@ const changeUserRole = async (req: Request, res: Response) => {
   }
 };
 
+const updateMyProfile = async (req: Request, res: Response) => {
+  const userId: unknown = res.locals.sessionUserId;
+
+  if (typeof userId !== "string") {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+
+  try {
+    const result = await userServices.updateOwnProfile(userId, req.body);
+
+    switch (result.status) {
+      case "success":
+        res.status(200).json({
+          message: "Profile updated successfully",
+          data: result.profile,
+        });
+        return;
+      case "invalid":
+        res.status(400).json({ error: result.message });
+        return;
+      case "invalid-id":
+        res.status(500).json({ error: "Failed to update profile" });
+        return;
+      case "not-found":
+        res.status(404).json({ error: "User not found" });
+        return;
+      case "database-failure":
+        res.status(500).json({ error: "Failed to update profile" });
+        return;
+    }
+  } catch (error: unknown) {
+    console.error("Failed to update profile:", error);
+    res.status(500).json({ error: "Failed to update profile" });
+  }
+};
+
 export default {
   getAllUsers,
   changeUserRole,
+  updateMyProfile,
 };
