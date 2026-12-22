@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/lib/pagination.test.ts src/modules/users/user.service.test.ts src/modules/train/train.service.test.ts src/modules/booking/booking.service.test.ts",
+    "test": "tsx --test src/lib/pagination.test.ts src/modules/users/user.service.test.ts src/modules/train/train.service.test.ts src/modules/booking/booking.service.test.ts src/modules/booking/ticket.service.test.ts src/modules/booking/ticket.pdf.test.ts",
     "migrate:train-search-status": "tsx src/scripts/backfill-train-search-status.ts"
   },
   "keywords": [],
@@ -23,12 +23,14 @@
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "mongodb": "^7.9.1",
+    "pdfkit": "^0.21.0",
     "sslcommerz-lts": "^1.2.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
+    "@types/pdfkit": "^0.17.7",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }

@@ -14,6 +14,7 @@ import {
   getMyBookings,
   type PassengerBooking,
 } from "@/lib/api/booking"
+import DownloadTicketButton from "@/components/passenger/DownloadTicketButton"
 import { Pagination } from "@/components/ui/pagination"
 import type { PaginationMeta } from "@/types/pagination"
 
@@ -203,11 +204,18 @@ export default function PassengerBookingsPage() {
                   </div>
                 </div>
 
-                <div className="sm:text-right">
-                  <p className="text-xs text-gray-500">Total Amount</p>
-                  <p className="mt-1 text-xl font-semibold text-[#142B45]">
-                    {formatMoney(booking.totalFareMinor)}
-                  </p>
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
+                  <div className="sm:text-right">
+                    <p className="text-xs text-gray-500">Total Amount</p>
+                    <p className="mt-1 text-xl font-semibold text-[#142B45]">
+                      {formatMoney(booking.totalFareMinor)}
+                    </p>
+                  </div>
+
+                  {booking.bookingStatus === "CONFIRMED" &&
+                    booking.paymentStatus === "SUCCEEDED" && (
+                      <DownloadTicketButton bookingId={booking.id} />
+                    )}
                 </div>
               </div>
             </article>

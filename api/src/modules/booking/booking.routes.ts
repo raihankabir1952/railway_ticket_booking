@@ -18,4 +18,9 @@ bookingRoutes.get(
   bookingController.getMyBookings,
 );
 
+bookingRoutes.get(
+  "/:bookingId/ticket",
+  bookingController.downloadTicket,
+);
+
 bookingRoutes.post("/", bookingController.createBooking);

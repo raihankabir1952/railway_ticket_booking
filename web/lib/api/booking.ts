@@ -507,4 +507,51 @@ export async function getMyPayments(
   };
 }
 
+export interface TicketDownload {
+  blob: Blob;
+  filename: string;
+}
+
+export async function downloadBookingTicket(
+  bookingId: string,
+  signal?: AbortSignal,
+): Promise<TicketDownload> {
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/bookings/${encodeURIComponent(bookingId)}/ticket`,
+    {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      signal,
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await getApiError(response));
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const filenameMatch = /filename="?([^";]+)"?/i.exec(disposition);
+  const filename =
+    filenameMatch?.[1]?.trim() ||
+    `Railway-Express-Ticket-${bookingId}.pdf`;
+
+  return { blob, filename };
+}
+
+export function saveTicketDownload({ blob, filename }: TicketDownload): void {
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = objectUrl;
+  link.download = filename;
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+}
+
 

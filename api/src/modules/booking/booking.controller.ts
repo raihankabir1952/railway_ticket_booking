@@ -1,6 +1,7 @@
 
 import type { Request, Response } from "express";
 import bookingService from "./booking.service.ts";
+import ticketService from "./ticket.service.ts";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "../../lib/auth.ts";
 import {
@@ -312,9 +313,91 @@ const getMyBookings = async (req: Request, res: Response) => {
 };
 
 
+const downloadTicket = async (req: Request, res: Response) => {
+  try {
+    const session = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers),
+    });
+
+    if (!session?.user?.id) {
+      return res.status(401).send({
+        message: "Please login first.",
+      });
+    }
+
+    if (session.user.role !== "PASSENGER") {
+      return res.status(403).send({
+        message: "Passenger access required.",
+      });
+    }
+
+    const bookingId = req.params.bookingId;
+
+    if (typeof bookingId !== "string") {
+      return res.status(400).send({
+        message: "Invalid booking ID.",
+      });
+    }
+
+    const result = await ticketService.generateTicketDownload(
+      bookingId,
+      session.user.id,
+    );
+
+    switch (result.status) {
+      case "success": {
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader(
+          "Content-Disposition",
+          `attachment; filename="${result.filename}"`,
+        );
+        res.setHeader("Content-Length", String(result.pdf.length));
+        res.setHeader("Cache-Control", "private, no-store");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+
+        return res.status(200).send(result.pdf);
+      }
+
+      case "invalid-booking-id":
+        return res.status(400).send({
+          message: "Invalid booking ID.",
+        });
+
+      case "not-found":
+        return res.status(404).send({
+          message: "Booking not found.",
+        });
+
+      case "not-confirmed":
+        return res.status(409).send({
+          message: "Tickets can only be downloaded for confirmed bookings.",
+        });
+
+      case "payment-not-successful":
+        return res.status(409).send({
+          message:
+            "Tickets can only be downloaded after a successful payment.",
+        });
+
+      case "train-not-found":
+      case "passenger-not-found":
+        return res.status(404).send({
+          message: "Ticket details could not be found.",
+        });
+    }
+  } catch (error) {
+    console.error("Download ticket error:", error);
+
+    return res.status(500).send({
+      message: "Failed to generate ticket PDF.",
+    });
+  }
+};
+
 export default {
     createBooking,
     getOperatorBookingCount,
     getOperatorBookings,
     getMyBookings,
+    downloadTicket,
 };
