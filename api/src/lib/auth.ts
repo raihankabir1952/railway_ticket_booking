@@ -1,7 +1,16 @@
+
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 
 import { db, client } from "../config/db.ts";
+
+const trustedOrigins = [
+  "http://localhost:3000",
+  ...(process.env.FRONTEND_URL || "")
+    .split(",")
+    .map((url) => url.trim())
+    .filter(Boolean),
+];
 
 export const auth = betterAuth({
   database: mongodbAdapter(db, {
@@ -11,7 +20,7 @@ export const auth = betterAuth({
   secret: process.env.BETTER_AUTH_SECRET,
 
   baseURL: process.env.BETTER_AUTH_URL,
-  trustedOrigins: ["http://localhost:3000"],
+  trustedOrigins,
 
   emailAndPassword: {
     enabled: true,
