@@ -30,13 +30,23 @@ interface CreateBookingInput {
   toStation: string;
   journeyDate: string;
   quantity: number;
+  coachKey?: string;
 }
 
-interface AvailabilityResponse {
+export interface CoachAvailability {
+  key: string;
+  label: string;
+  capacity: number;
+  bookedSeats: number;
+  availableSeats: number;
+}
+
+export interface AvailabilityResponse {
   status: "success";
   capacity: number;
   bookedSeats: number;
   availableSeats: number;
+  coaches: CoachAvailability[];
   journeyDate: string;
   fromStation: string;
   toStation: string;
@@ -283,6 +293,7 @@ export interface OperatorBooking {
   bookingStatus:
   | "PENDING_PAYMENT"
   | "CONFIRMED"
+  | "PAID_UNCONFIRMED"
   | "CANCELLED"
   | "EXPIRED";
   paymentStatus:
@@ -345,10 +356,13 @@ export interface PassengerBooking {
   toStation: string;
   journeyDate: string;
   quantity: number;
+  coachKey: string | null;
+  coachLabel: string | null;
   totalFareMinor: number;
   bookingStatus:
     | "PENDING_PAYMENT"
     | "CONFIRMED"
+    | "PAID_UNCONFIRMED"
     | "CANCELLED"
     | "EXPIRED";
   paymentStatus:
@@ -358,6 +372,7 @@ export interface PassengerBooking {
     | "CANCELLED"
     | "EXPIRED"
     | "NOT_INITIATED";
+  notice: string | null;
   createdAt: string;
 }
 
@@ -413,6 +428,7 @@ export interface PassengerPayment {
   toStation: string;
   journeyDate: string;
   quantity: number;
+  coachLabel: string | null;
   amountMinor: number;
   currency: "BDT";
   provider: "SSLCOMMERZ";
@@ -422,6 +438,14 @@ export interface PassengerPayment {
     | "FAILED"
     | "CANCELLED"
     | "EXPIRED";
+  bookingStatus:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "PAID_UNCONFIRMED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | null;
+  notice: string | null;
   paymentDate: string;
 }
 

@@ -1,6 +1,7 @@
 import { fromNodeHeaders } from "better-auth/node";
 import { type NextFunction, type Request, type Response, Router } from "express";
 import { auth } from "../../lib/auth.ts";
+import coachInventoryController from "../availability/coach-inventory.controller.ts";
 import trainController from "./train.controller.ts";
 
 export const trainRouter = Router();
@@ -95,6 +96,16 @@ export const requireTrainSearchSession = async (
 trainRouter.get("/search/stations", trainController.getSearchStations);
 trainRouter.get("/search", requireTrainSearchSession, trainController.searchTrains);
 trainRouter.get("/my-trains", requireTrainStaff, trainController.getMyTrains);
+trainRouter.get(
+  "/my-trains/:id/inventory",
+  requireTrainStaff,
+  coachInventoryController.getTrainInventory,
+);
+trainRouter.put(
+  "/my-trains/:id/inventory/:journeyDate",
+  requireTrainStaff,
+  coachInventoryController.updateDateInventory,
+);
 trainRouter.get(
   "/my-trains/:id",
   requireTrainStaff,

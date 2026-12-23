@@ -14,12 +14,16 @@ import { renderTicketPdf, TICKET_NOTES } from "./ticket.pdf.ts";
  * PDFKit writes text operators as hex-encoded strings. Decode the content
  * streams so tests can assert the rendered text without a PDF parser.
  */
-function extractPdfText(pdf: Buffer): string {
+function extractPdfTokens(pdf: Buffer): string[] {
   const raw = pdf.toString("latin1");
 
-  return [...raw.matchAll(/<([0-9A-Fa-f]+)>/g)]
-    .map((match) => Buffer.from(match[1], "hex").toString("latin1"))
-    .join("");
+  return [...raw.matchAll(/<([0-9A-Fa-f]+)>/g)].map((match) =>
+    Buffer.from(match[1], "hex").toString("latin1"),
+  );
+}
+
+function extractPdfText(pdf: Buffer): string {
+  return extractPdfTokens(pdf).join("");
 }
 
 function makeTicket(overrides: Partial<BookingTicket> = {}): BookingTicket {
@@ -35,6 +39,7 @@ function makeTicket(overrides: Partial<BookingTicket> = {}): BookingTicket {
     departureTime: "07:15",
     arrivalTime: "13:30",
     quantity: 2,
+    coachLabel: null,
     passengerName: "Ayesha Rahman",
     passengerEmail: "ayesha@example.com",
     totalFareMinor: 25000,
@@ -138,6 +143,51 @@ test("renders the e-ticket PDF with all required sections", async () => {
       `Expected PDF to include "${expected}"`,
     );
   }
+});
+
+test("renders the actual selected coach label when present", async () => {
+  const coachPdf = await renderTicketPdf(makeTicket({ coachLabel: "D" }), {
+    generatedAt: new Date("2026-12-22T17:25:00.000Z"),
+    compress: false,
+  });
+
+  const content = extractPdfText(coachPdf);
+
+  assert.ok(content.includes("COACH"));
+  assert.ok(content.includes("COACHD"));
+  assert.ok(content.includes("Subarna Express"));
+  assert.ok(content.includes("Dhaka"));
+  assert.ok(content.includes("Chattogram"));
+  assert.ok(content.includes("22 Dec 2026"));
+  assert.ok(content.includes("7:15 AM"));
+  assert.ok(content.includes("1:30 PM"));
+  assert.ok(content.includes("2 Tickets"));
+  assert.ok(content.includes("Ayesha Rahman"));
+  assert.ok(content.includes("ayesha@example.com"));
+  assert.ok(content.includes("BDT 250.00"));
+  assert.ok(content.includes("SUCCEEDED"));
+  assert.ok(content.includes("RAIL123456789"));
+  assert.ok(content.includes("22 Dec 2026, 11:25 PM"));
+});
+
+test("omits the coach field and still generates legacy tickets", async () => {
+  const legacyPdf = await renderTicketPdf(makeTicket(), {
+    generatedAt: new Date("2026-12-22T17:25:00.000Z"),
+    compress: false,
+  });
+
+  assert.equal(legacyPdf.subarray(0, 5).toString("latin1"), "%PDF-");
+
+  const content = extractPdfText(legacyPdf);
+
+  assert.equal(content.includes("COACH"), false);
+  assert.equal(content.includes("Coach"), false);
+  assert.ok(content.includes("Subarna Express"));
+  assert.ok(content.includes("22 Dec 2026"));
+  assert.ok(content.includes("Ayesha Rahman"));
+  assert.ok(content.includes("BDT 250.00"));
+  assert.ok(content.includes("SUCCEEDED"));
+  assert.ok(content.includes("22 Dec 2026, 11:25 PM"));
 });
 
 test("omits the transaction reference row when the payment has none", async () => {

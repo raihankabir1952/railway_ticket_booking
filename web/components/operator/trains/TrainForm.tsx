@@ -15,7 +15,10 @@ import {
   Check,
   Clock3,
   LoaderCircle,
+  Plus,
+  Trash2,
   TrainFront,
+  UsersRound,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -23,6 +26,11 @@ import { getTrainSearchStations } from "@/lib/api/stations"
 import type { TrainSearchStation } from "@/types/station"
 import type { TrainOffDay, TrainWriteInput } from "@/types/train"
 import { toast } from "sonner"
+
+export interface TrainCoachFormValue {
+  label: string
+  seatCapacity: string
+}
 
 export interface TrainFormValues {
   name: string
@@ -32,26 +40,35 @@ export interface TrainFormValues {
   departureTime: string
   arrivalTime: string
   fare: string
-  capacity: string
+  coaches: TrainCoachFormValue[]
   offDays?: TrainOffDay[]
 }
 
 type TrainFormFieldName = Exclude<
   keyof TrainFormValues,
-  "offDays"
+  "offDays" | "coaches"
 >
 
 interface TrainFormProps {
   mode: "create" | "edit"
   initialValues?: TrainFormValues
   cancelHref?: string
+  legacyCapacityNotice?: boolean
   onSubmit: (input: TrainWriteInput) => Promise<void>
   onSuccess?: () => void
 }
 
+interface CoachRowErrors {
+  label?: string
+  seatCapacity?: string
+}
+
 type TrainFormErrors = Partial<
   Record<TrainFormFieldName, string>
->
+> & {
+  coaches?: string
+  coachRows?: CoachRowErrors[]
+}
 
 const emptyValues: TrainFormValues = {
   name: "",
@@ -61,7 +78,7 @@ const emptyValues: TrainFormValues = {
   departureTime: "",
   arrivalTime: "",
   fare: "",
-  capacity: "100",
+  coaches: [{ label: "A", seatCapacity: "" }],
   offDays: [],
 }
 
@@ -93,6 +110,46 @@ function getFareAmountMinor(fare: string): number | null {
   return Number.isSafeInteger(amountMinor)
     ? amountMinor
     : null
+}
+
+function getCoachSeatCapacity(value: string): number | null {
+  const trimmed = value.trim()
+
+  if (!/^\d+$/.test(trimmed)) return null
+
+  const capacity = Number(trimmed)
+  return Number.isSafeInteger(capacity) && capacity > 0 ? capacity : null
+}
+
+function getTotalSeatCapacity(coaches: TrainCoachFormValue[]): number {
+  const total = coaches.reduce((sum, coach) => {
+    const capacity = getCoachSeatCapacity(coach.seatCapacity)
+    return capacity === null ? sum : sum + capacity
+  }, 0)
+
+  return Number.isSafeInteger(total) ? total : 0
+}
+
+function nextCoachLabel(coaches: TrainCoachFormValue[]): string {
+  const usedLabels = new Set(
+    coaches
+      .map((coach) => coach.label.trim().toLocaleUpperCase())
+      .filter(Boolean),
+  )
+
+  let index = 0
+  while (true) {
+    let label = ""
+    let value = index
+
+    do {
+      label = String.fromCharCode(65 + (value % 26)) + label
+      value = Math.floor(value / 26) - 1
+    } while (value >= 0)
+
+    if (!usedLabels.has(label)) return label
+    index += 1
+  }
 }
 
 function validateTrain(
@@ -132,13 +189,45 @@ function validateTrain(
     errors.fare = "Enter a ticket fare greater than 0."
   }
 
-  if (!values.capacity.trim()) {
-    errors.capacity = "Total capacity is required."
-  } else if (
-    !Number.isSafeInteger(Number(values.capacity)) ||
-    Number(values.capacity) <= 0
-  ) {
-    errors.capacity = "Capacity must be a positive whole number."
+  if (values.coaches.length === 0) {
+    errors.coaches = "At least one coach is required."
+  } else {
+    const coachRows: CoachRowErrors[] = values.coaches.map(() => ({}))
+    const seenLabels = new Map<string, number>()
+    const duplicateRows = new Set<number>()
+
+    values.coaches.forEach((coach, index) => {
+      const label = coach.label.trim()
+
+      if (!label) {
+        coachRows[index]!.label = "Coach label is required."
+      } else {
+        const normalizedLabel = label.toLocaleUpperCase()
+        const firstIndex = seenLabels.get(normalizedLabel)
+
+        if (firstIndex !== undefined) {
+          duplicateRows.add(firstIndex)
+          duplicateRows.add(index)
+        } else {
+          seenLabels.set(normalizedLabel, index)
+        }
+      }
+
+      if (!coach.seatCapacity.trim()) {
+        coachRows[index]!.seatCapacity = "Seat capacity is required."
+      } else if (getCoachSeatCapacity(coach.seatCapacity) === null) {
+        coachRows[index]!.seatCapacity =
+          "Seat capacity must be a positive whole number."
+      }
+    })
+
+    for (const index of duplicateRows) {
+      coachRows[index]!.label = "Coach labels must be unique."
+    }
+
+    if (coachRows.some((row) => row.label || row.seatCapacity)) {
+      errors.coachRows = coachRows
+    }
   }
 
   if (
@@ -339,11 +428,16 @@ export default function TrainForm({
   mode,
   initialValues = emptyValues,
   cancelHref = "/dashboard/operator",
+  legacyCapacityNotice = false,
   onSubmit,
   onSuccess,
 }: TrainFormProps) {
   const [values, setValues] = useState<TrainFormValues>({
     ...initialValues,
+    coaches:
+      initialValues.coaches.length > 0
+        ? initialValues.coaches
+        : [{ label: "A", seatCapacity: "" }],
     offDays: initialValues.offDays ?? [],
   })
 
@@ -404,6 +498,56 @@ export default function TrainForm({
     setIsSubmitError(false)
   }
 
+  function clearSubmitStatus() {
+    setSubmitMessage("")
+    setIsSubmitError(false)
+  }
+
+  function updateCoach(
+    index: number,
+    field: keyof TrainCoachFormValue,
+    value: string,
+  ) {
+    setValues((currentValues) => ({
+      ...currentValues,
+      coaches: currentValues.coaches.map((coach, coachIndex) =>
+        coachIndex === index ? { ...coach, [field]: value } : coach,
+      ),
+    }))
+
+    clearSubmitStatus()
+  }
+
+  function addCoach() {
+    setValues((currentValues) => ({
+      ...currentValues,
+      coaches: [
+        ...currentValues.coaches,
+        {
+          label: nextCoachLabel(currentValues.coaches),
+          seatCapacity: "",
+        },
+      ],
+    }))
+
+    clearSubmitStatus()
+  }
+
+  function removeCoach(index: number) {
+    setValues((currentValues) => {
+      if (currentValues.coaches.length <= 1) return currentValues
+
+      return {
+        ...currentValues,
+        coaches: currentValues.coaches.filter(
+          (_, coachIndex) => coachIndex !== index,
+        ),
+      }
+    })
+
+    clearSubmitStatus()
+  }
+
   function toggleOffDay(day: TrainOffDay) {
     setValues((currentValues) => {
       const currentOffDays = currentValues.offDays ?? []
@@ -457,7 +601,10 @@ export default function TrainForm({
         destination: values.destination.trim(),
         departureTime: values.departureTime,
         arrivalTime: values.arrivalTime,
-        capacity: Number(values.capacity),
+        coaches: values.coaches.map((coach) => ({
+          label: coach.label.trim(),
+          seatCapacity: Number(coach.seatCapacity.trim()),
+        })),
         fare: {
           amountMinor,
           currency: "BDT",
@@ -496,8 +643,8 @@ export default function TrainForm({
 
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#A9B7CF]">
             {isEditing
-              ? "Update the train, route, schedule, fare, and seat capacity."
-              : "Enter the train, route, schedule, and fare details. Required fields are marked with an asterisk."}
+              ? "Update the train, route, schedule, fare, and coach configuration."
+              : "Enter the train, route, schedule, fare, and coach details. Required fields are marked with an asterisk."}
           </p>
         </header>
 
@@ -691,8 +838,8 @@ export default function TrainForm({
           </FormSection>
 
           <FormSection
-            title="Fare & Capacity"
-            description="Set the ticket price and seat limit. Capacity cannot be lower than confirmed bookings."
+            title="Fare"
+            description="Set the ticket price for this train."
             icon={Banknote}
           >
             <TrainFormField
@@ -711,20 +858,173 @@ export default function TrainForm({
                 updateField("fare", event.target.value)
               }
             />
+          </FormSection>
 
-            <TrainFormField
-              id="capacity"
-              label="Seat Capacity"
-              type="number"
-              min="1"
-              step="1"
-              required
-              value={values.capacity}
-              error={errors.capacity}
-              onChange={(event) =>
-                updateField("capacity", event.target.value)
-              }
-            />
+          <FormSection
+            title="Coach Configuration"
+            description="Add coaches and set the seat capacity for each coach. Total capacity is calculated automatically."
+            icon={UsersRound}
+          >
+            <div className="sm:col-span-2">
+              {legacyCapacityNotice && (
+                <div className="mb-4 rounded-lg border border-amber-400/30 bg-amber-950/20 p-3 text-sm leading-5 text-amber-200">
+                  This legacy train has no coach configuration. Its
+                  existing seat capacity has been pre-filled as Coach A.
+                  Add or adjust coaches and save to configure them.
+                </div>
+              )}
+
+              {errors.coaches && (
+                <p
+                  role="alert"
+                  className="mb-4 rounded-lg border border-rose-400/30 bg-rose-950/30 p-3 text-sm text-rose-200"
+                >
+                  {errors.coaches}
+                </p>
+              )}
+
+              <div className="space-y-3">
+                {values.coaches.map((coach, index) => {
+                  const rowErrors = errors.coachRows?.[index]
+
+                  return (
+                    <div
+                      key={index}
+                      className="grid gap-3 rounded-lg border border-[#344563] bg-[#0F1B33] p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-start"
+                    >
+                      <div className="min-w-0">
+                        <label
+                          htmlFor={`coach-label-${index}`}
+                          className="mb-2 block text-sm font-semibold text-[#E8EEF8]"
+                        >
+                          Coach Label
+                        </label>
+                        <input
+                          id={`coach-label-${index}`}
+                          name={`coach-label-${index}`}
+                          value={coach.label}
+                          autoComplete="off"
+                          placeholder="e.g. A"
+                          aria-label={`Coach ${index + 1} label`}
+                          aria-invalid={Boolean(rowErrors?.label)}
+                          aria-describedby={
+                            rowErrors?.label
+                              ? `coach-label-${index}-error`
+                              : undefined
+                          }
+                          onChange={(event) =>
+                            updateCoach(index, "label", event.target.value)
+                          }
+                          className="h-11 w-full min-w-0 rounded-lg border border-[#344563] bg-[#0B1730] px-3 text-sm text-[#EEF3FC] shadow-sm outline-none transition placeholder:text-[#93A4C0] focus:border-[#35C77A] focus:ring-4 focus:ring-[#35C77A]/15 aria-invalid:border-rose-400 aria-invalid:focus:ring-rose-500/15"
+                        />
+                        {rowErrors?.label && (
+                          <p
+                            id={`coach-label-${index}-error`}
+                            role="alert"
+                            className="mt-1.5 text-sm text-rose-300"
+                          >
+                            {rowErrors.label}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <label
+                          htmlFor={`coach-seat-capacity-${index}`}
+                          className="mb-2 block text-sm font-semibold text-[#E8EEF8]"
+                        >
+                          Seat Capacity
+                        </label>
+                        <input
+                          id={`coach-seat-capacity-${index}`}
+                          name={`coach-seat-capacity-${index}`}
+                          type="number"
+                          min="1"
+                          step="1"
+                          inputMode="numeric"
+                          value={coach.seatCapacity}
+                          placeholder="e.g. 40"
+                          aria-label={`Coach ${index + 1} seat capacity`}
+                          aria-invalid={Boolean(rowErrors?.seatCapacity)}
+                          aria-describedby={
+                            rowErrors?.seatCapacity
+                              ? `coach-seat-capacity-${index}-error`
+                              : undefined
+                          }
+                          onChange={(event) =>
+                            updateCoach(
+                              index,
+                              "seatCapacity",
+                              event.target.value,
+                            )
+                          }
+                          className="h-11 w-full min-w-0 rounded-lg border border-[#344563] bg-[#0B1730] px-3 text-sm text-[#EEF3FC] shadow-sm outline-none transition placeholder:text-[#93A4C0] focus:border-[#35C77A] focus:ring-4 focus:ring-[#35C77A]/15 aria-invalid:border-rose-400 aria-invalid:focus:ring-rose-500/15"
+                        />
+                        {rowErrors?.seatCapacity && (
+                          <p
+                            id={`coach-seat-capacity-${index}-error`}
+                            role="alert"
+                            className="mt-1.5 text-sm text-rose-300"
+                          >
+                            {rowErrors.seatCapacity}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="sm:pt-7">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={values.coaches.length <= 1}
+                          title={
+                            values.coaches.length <= 1
+                              ? "At least one coach is required."
+                              : `Remove coach ${coach.label || index + 1}`
+                          }
+                          aria-label={`Remove coach ${coach.label || index + 1}`}
+                          onClick={() => removeCoach(index)}
+                          className="h-11 w-full gap-2 rounded-lg border-[#F0444C] bg-[#F0444C]/10 px-3 text-sm font-semibold text-[#FF666D] hover:bg-[#F0444C]/20 hover:text-[#FF858A] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
+                        >
+                          <Trash2 aria-hidden="true" size={15} />
+                          Remove
+                        </Button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={addCoach}
+                  className="h-10 w-full gap-2 rounded-lg border-[#35C77A]/50 bg-[#35C77A]/10 px-4 text-sm font-semibold text-[#8AE5B1] hover:bg-[#35C77A]/20 sm:w-auto"
+                >
+                  <Plus aria-hidden="true" size={16} />
+                  Add Coach
+                </Button>
+
+                <div className="grid grid-cols-2 gap-3 sm:flex sm:items-center">
+                  <div className="rounded-lg border border-[#344563] bg-[#0F1B33] px-4 py-2.5">
+                    <p className="text-xs font-medium text-[#A9B7CF]">
+                      Total Coaches
+                    </p>
+                    <p className="mt-0.5 text-lg font-semibold text-[#EEF3FC]">
+                      {values.coaches.length}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-[#35C77A]/30 bg-[#35C77A]/10 px-4 py-2.5">
+                    <p className="text-xs font-medium text-[#8AE5B1]">
+                      Total Seat Capacity
+                    </p>
+                    <p className="mt-0.5 text-lg font-semibold text-[#8AE5B1]">
+                      {getTotalSeatCapacity(values.coaches)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
           </FormSection>
 
           {submitMessage && (

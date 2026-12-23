@@ -15,6 +15,13 @@ import { getMyTrainDetails, updateTrain } from "@/lib/api/trains"
 import type { TrainDetails } from "@/types/train"
 
 function toFormValues(train: TrainDetails): TrainFormValues {
+  const coaches = train.coaches?.length
+    ? train.coaches.map((coach) => ({
+        label: coach.label,
+        seatCapacity: String(coach.seatCapacity),
+      }))
+    : [{ label: "A", seatCapacity: String(train.capacity) }]
+
   return {
     name: train.name,
     number: train.number,
@@ -23,7 +30,7 @@ function toFormValues(train: TrainDetails): TrainFormValues {
     departureTime: train.departureTime,
     arrivalTime: train.arrivalTime,
     fare: (train.fare.amountMinor / 100).toFixed(2),
-    capacity: String(train.capacity),
+    coaches,
     offDays: train.offDays ?? [],
   }
 }
@@ -123,6 +130,7 @@ export default function EditTrainPage() {
       key={train.id}
       mode="edit"
       initialValues={toFormValues(train)}
+      legacyCapacityNotice={!(train.coaches?.length)}
       cancelHref="/dashboard/operator/trains"
       onSubmit={(input) => updateTrain(train.id, input)}
       onSuccess={() => {

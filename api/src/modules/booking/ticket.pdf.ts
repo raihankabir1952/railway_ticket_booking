@@ -200,6 +200,13 @@ function drawHeader(doc: PDFKit.PDFDocument, ticket: BookingTicket): void {
     .stroke()
     .restore();
 
+  // Reserve space for the coach card so long train identities never overlap it.
+  const coachWidth = 106;
+  const coachGap = 14;
+  const hasCoach = Boolean(ticket.coachLabel);
+  const trainTextWidth =
+    width - padding * 2 - (hasCoach ? coachWidth + coachGap : 0);
+
   // Main focus: train number then train name
   doc
     .font("Helvetica-Bold")
@@ -217,7 +224,7 @@ function drawHeader(doc: PDFKit.PDFDocument, ticket: BookingTicket): void {
     "Helvetica-Bold",
     32,
     20,
-    width - padding * 2,
+    trainTextWidth,
   );
   doc
     .fillColor(COLORS.white)
@@ -230,11 +237,49 @@ function drawHeader(doc: PDFKit.PDFDocument, ticket: BookingTicket): void {
     "Helvetica-Bold",
     15,
     10,
-    width - padding * 2,
+    trainTextWidth,
   );
   doc
     .fillColor(COLORS.accent)
     .text(trainName, x + padding, y + 106, { lineBreak: false });
+
+  if (hasCoach && ticket.coachLabel) {
+    const coachX = rightX - coachWidth;
+    const coachY = y + 58;
+    const coachHeight = 56;
+    const coachPadding = 10;
+
+    doc
+      .roundedRect(coachX, coachY, coachWidth, coachHeight, 9)
+      .fill(COLORS.accent);
+
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(7.5)
+      .fillColor(COLORS.navy)
+      .text("COACH", coachX, coachY + 10, {
+        width: coachWidth,
+        align: "center",
+        characterSpacing: 0.8,
+        lineBreak: false,
+      });
+
+    fitFontSize(
+      doc,
+      ticket.coachLabel,
+      "Helvetica-Bold",
+      22,
+      12,
+      coachWidth - coachPadding * 2,
+    );
+    doc
+      .fillColor(COLORS.navy)
+      .text(ticket.coachLabel, coachX, coachY + 25, {
+        width: coachWidth,
+        align: "center",
+        lineBreak: false,
+      });
+  }
 }
 
 function drawJourneyDestination(
@@ -328,11 +373,20 @@ function drawDetailTiles(
 
     doc.roundedRect(x, y, tileWidth, height, 8).fill(COLORS.background);
 
+    const upperLabel = tile.label.toUpperCase();
+    const labelFontSize = fitFontSize(
+      doc,
+      upperLabel,
+      "Helvetica-Bold",
+      7,
+      5.5,
+      tileWidth - 20,
+    );
     doc
       .font("Helvetica-Bold")
-      .fontSize(7)
+      .fontSize(labelFontSize)
       .fillColor(COLORS.muted)
-      .text(tile.label.toUpperCase(), x + 10, y + 10, {
+      .text(upperLabel, x + 10, y + 10, {
         width: tileWidth - 20,
         characterSpacing: 0.5,
         lineBreak: false,
@@ -365,18 +419,14 @@ function drawJourneyDetails(
     ticket.quantity === 1 ? "Ticket" : "Tickets"
   }`;
 
-  drawDetailTiles(
-    doc,
-    [
-      { label: "Journey Date", value: formatJourneyDate(ticket.journeyDate) },
-      { label: "Departure Time", value: formatTime(ticket.departureTime) },
-      { label: "Arrival Time", value: formatTime(ticket.arrivalTime) },
-      { label: "Ticket Quantity", value: quantityLabel },
-    ],
-    297,
-    54,
-    10,
-  );
+  const tiles: DetailTile[] = [
+    { label: "Journey Date", value: formatJourneyDate(ticket.journeyDate) },
+    { label: "Departure Time", value: formatTime(ticket.departureTime) },
+    { label: "Arrival Time", value: formatTime(ticket.arrivalTime) },
+    { label: "Ticket Quantity", value: quantityLabel },
+  ];
+
+  drawDetailTiles(doc, tiles, 297, 54, 10);
 }
 
 function drawPassengerDetails(

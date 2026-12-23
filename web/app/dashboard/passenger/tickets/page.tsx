@@ -162,7 +162,13 @@ export default function PassengerTicketsPage() {
               </div>
 
               {/* Journey Details */}
-              <div className="grid gap-6 p-5 sm:grid-cols-3 sm:p-6">
+              <div
+                className={`grid gap-6 p-5 sm:p-6 ${
+                  ticket.coachLabel
+                    ? "sm:grid-cols-2 lg:grid-cols-4"
+                    : "sm:grid-cols-3"
+                }`}
+              >
                 <div>
                   <p className="mb-2 text-xs text-gray-500">
                     From
@@ -195,6 +201,17 @@ export default function PassengerTicketsPage() {
                     {formatDate(ticket.journeyDate)}
                   </div>
                 </div>
+
+                {ticket.coachLabel && (
+                  <div>
+                    <p className="mb-2 text-xs text-gray-500">Coach</p>
+
+                    <div className="flex items-center gap-2 text-sm font-semibold text-[#142B45]">
+                      <Ticket className="h-4 w-4 text-[#35C77A]" />
+                      Coach {ticket.coachLabel}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Ticket Footer */}

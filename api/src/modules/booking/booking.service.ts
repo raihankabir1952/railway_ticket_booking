@@ -5,6 +5,14 @@ import { trainCollection } from "../train/train.model.ts";
 import { stationCollection } from "../station/station.model.ts";
 import { userCollection } from "../users/user.model.ts";
 import { paymentsCollection } from "../payment/payment.model.ts";
+import { PAID_UNCONFIRMED_NOTICE } from "../payment/payment.constants.ts";
+import { resolveEffectiveDateCapacity } from "../availability/coach-inventory.service.ts";
+import { normalizeCoachLabel } from "../availability/coach-inventory.model.ts";
+import { validateBookingJourneyDate } from "../../lib/booking-date.ts";
+import {
+    calculateMaxBookedSeats,
+    calculateMaxBookedSeatsForCoach,
+} from "./booking-capacity.ts";
 import {
     bookingCollection,
     bookingLocksCollection,
@@ -19,6 +27,7 @@ interface CreateBookingInput {
     toStation: string;
     journeyDate: string;
     quantity: number;
+    coachKey?: string;
 }
 
 type CreateBookingResult =
@@ -27,14 +36,14 @@ type CreateBookingResult =
     | { status: "train-not-found" }
     | { status: "station-not-found" }
     | { status: "invalid-route" }
+    | { status: "invalid-coach" }
     | { status: "not-enough-seats" };
 
 //book a train ticket for a passenger
 const createBooking = async (
     input: CreateBookingInput,
+    referenceDate: Date = new Date(),
 ): Promise<CreateBookingResult> => {
-    await expirePendingBookings();
-    
     const {
         passengerId,
         trainId,
@@ -42,7 +51,12 @@ const createBooking = async (
         toStation,
         journeyDate,
         quantity,
+        coachKey,
     } = input;
+
+    const hasInvalidCoachInput =
+        coachKey !== undefined &&
+        (typeof coachKey !== "string" || coachKey.trim().length === 0);
 
     if (
         !passengerId ||
@@ -52,17 +66,46 @@ const createBooking = async (
         fromStation.trim().toLowerCase() === toStation.trim().toLowerCase() ||
         !Number.isSafeInteger(quantity) ||
         quantity <= 0 ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(journeyDate) ||
-        Number.isNaN(Date.parse(`${journeyDate}T00:00:00Z`)) ||
-        new Date(`${journeyDate}T00:00:00Z`)
-            .toISOString()
-            .slice(0, 10) !== journeyDate
+        hasInvalidCoachInput
     ) {
         return {
             status: "invalid-input",
             message: "Invalid booking information.",
         };
     }
+
+    const requestedCoachKey =
+        typeof coachKey === "string" ? normalizeCoachLabel(coachKey) : null;
+
+    const journeyDateValidation = validateBookingJourneyDate(
+        journeyDate,
+        referenceDate,
+    );
+
+    if (journeyDateValidation.status === "invalid-date") {
+        return {
+            status: "invalid-input",
+            message: "Invalid booking information.",
+        };
+    }
+
+    if (journeyDateValidation.status === "past") {
+        return {
+            status: "invalid-input",
+            message: "Journey date cannot be in the past.",
+        };
+    }
+
+    if (journeyDateValidation.status === "beyond-window") {
+        return {
+            status: "invalid-input",
+            message:
+                `Journey date must be within the 7-day booking window ` +
+                `(${journeyDateValidation.today} through ${journeyDateValidation.maxDate}).`,
+        };
+    }
+
+    await expirePendingBookings();
 
     const train = await trainCollection.findOne({
         _id: trainId.toLowerCase(),
@@ -169,7 +212,7 @@ const createBooking = async (
         };
     }
 
-    const now = new Date();
+    const now = referenceDate;
     const expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
 
     // Create the lock document before starting the transaction.
@@ -205,6 +248,60 @@ const createBooking = async (
                     { session },
                 );
 
+                // Re-read the train inside the transaction so coach
+                // configuration cannot change between validation and insert.
+                const activeTrain = await trainCollection.findOne(
+                    {
+                        _id: trainId.toLowerCase(),
+                        status: "ACTIVE",
+                    },
+                    { session },
+                );
+
+                if (!activeTrain) {
+                    return { status: "train-not-found" };
+                }
+
+                // Read the date-specific capacity inside the same transaction
+                // and lock so inventory changes cannot race with booking.
+                const effectiveCapacity = await resolveEffectiveDateCapacity(
+                    activeTrain,
+                    journeyDate,
+                    session,
+                );
+
+                let selectedCoachKey: string | null = null;
+                let selectedCoachLabel: string | null = null;
+                let selectedCoachCapacity: number | null = null;
+
+                if (effectiveCapacity.coaches.length === 0) {
+                    // Legacy trains without coach configuration continue to
+                    // book against aggregate train capacity only.
+                    if (requestedCoachKey) {
+                        return { status: "invalid-coach" };
+                    }
+                } else {
+                    if (!requestedCoachKey) {
+                        return { status: "invalid-coach" };
+                    }
+
+                    const selectedCoach = effectiveCapacity.coaches.find(
+                        (coach) =>
+                            normalizeCoachLabel(coach.label) ===
+                            requestedCoachKey,
+                    );
+
+                    if (!selectedCoach) {
+                        return { status: "invalid-coach" };
+                    }
+
+                    selectedCoachKey = normalizeCoachLabel(
+                        selectedCoach.label,
+                    );
+                    selectedCoachLabel = selectedCoach.label;
+                    selectedCoachCapacity = selectedCoach.capacity;
+                }
+
                 const existingBookings = await bookingCollection
                     .find(
                         {
@@ -225,23 +322,37 @@ const createBooking = async (
                     .toArray();
 
                 // Check every segment covered by the requested journey.
-                for (
-                    let segment = fromStopIndex;
-                    segment < toStopIndex;
-                    segment++
+                const maxBookedSeats = calculateMaxBookedSeats(
+                    existingBookings,
+                    fromStopIndex,
+                    toStopIndex,
+                    now,
+                );
+
+                if (
+                    maxBookedSeats + quantity >
+                    effectiveCapacity.totalCapacity
                 ) {
-                    const bookedSeats = existingBookings.reduce(
-                        (total, booking) => {
-                            const overlaps =
-                                booking.fromStopIndex <= segment &&
-                                booking.toStopIndex > segment;
+                    return { status: "not-enough-seats" };
+                }
 
-                            return overlaps ? total + booking.quantity : total;
-                        },
-                        0,
-                    );
+                if (
+                    selectedCoachKey !== null &&
+                    selectedCoachCapacity !== null
+                ) {
+                    const bookedCoachSeats =
+                        calculateMaxBookedSeatsForCoach(
+                            existingBookings,
+                            selectedCoachKey,
+                            fromStopIndex,
+                            toStopIndex,
+                            now,
+                        );
 
-                    if (bookedSeats + quantity > train.capacity) {
+                    if (
+                        bookedCoachSeats + quantity >
+                        selectedCoachCapacity
+                    ) {
                         return { status: "not-enough-seats" };
                     }
                 }
@@ -261,6 +372,13 @@ const createBooking = async (
 
                     journeyDate,
                     quantity,
+                    ...(selectedCoachKey !== null &&
+                    selectedCoachLabel !== null
+                        ? {
+                              coachKey: selectedCoachKey,
+                              coachLabel: selectedCoachLabel,
+                          }
+                        : {}),
 
                     farePerTicketMinor,
                     totalFareMinor,
@@ -627,9 +745,15 @@ const getMyBookingsPage = async (
                 toStation: booking.toStationName,
                 journeyDate: booking.journeyDate,
                 quantity: booking.quantity,
+                coachKey: booking.coachKey ?? null,
+                coachLabel: booking.coachLabel ?? null,
                 totalFareMinor: booking.totalFareMinor,
                 bookingStatus: booking.status,
                 paymentStatus: payment?.status ?? "NOT_INITIATED",
+                notice:
+                    booking.status === "PAID_UNCONFIRMED"
+                        ? PAID_UNCONFIRMED_NOTICE
+                        : null,
                 createdAt: booking.createdAt,
             };
         }),

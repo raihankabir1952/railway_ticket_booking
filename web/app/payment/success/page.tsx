@@ -10,12 +10,13 @@ import {
   Check,
   CheckCircle2,
   Clock3,
-  MapPin,
   ShieldCheck,
   Ticket,
   TrainFront,
+  UsersRound,
 } from "lucide-react";
 import { getMyPayments } from "@/lib/api/booking";
+import { resolvePaymentResultScreen } from "@/lib/payment-outcome";
 
 interface PaymentInfo {
   id: string;
@@ -26,9 +27,12 @@ interface PaymentInfo {
   toStation: string;
   journeyDate: string;
   quantity: number;
+  coachLabel: string | null;
   amountMinor: number;
   currency: string;
   status: string;
+  bookingStatus: string | null;
+  notice: string | null;
   paymentDate: string;
 }
 
@@ -147,6 +151,79 @@ function SuccessContent() {
     );
   }
 
+  const resultScreen = resolvePaymentResultScreen(payment);
+
+  if (resultScreen === "PAID_UNCONFIRMED") {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f4f3ff] px-4 py-10">
+        <div className="w-full max-w-md rounded-3xl border border-violet-100 bg-white p-8 text-center shadow-xl shadow-violet-100/60">
+          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50">
+            <Clock3 size={30} className="text-amber-600" />
+          </div>
+
+          <h1 className="text-2xl font-bold text-[#25204a]">
+            Payment Received
+          </h1>
+
+          <p className="mt-3 text-sm font-semibold leading-6 text-amber-700">
+            {payment.notice}
+          </p>
+
+          <p className="mt-3 text-xs leading-5 text-slate-500">
+            Transaction ID:{" "}
+            <span className="break-all font-mono font-semibold text-[#5145cd]">
+              {payment.transactionId}
+            </span>
+          </p>
+
+          <Link
+            href="/dashboard/passenger/payments"
+            className="mt-7 inline-flex items-center gap-2 rounded-xl bg-[#5145cd] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#4035b3]"
+          >
+            View My Payments
+            <ArrowRight size={16} />
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  if (resultScreen !== "CONFIRMED") {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#f4f3ff] px-4 py-10">
+        <div className="w-full max-w-md rounded-3xl border border-violet-100 bg-white p-8 text-center shadow-xl shadow-violet-100/60">
+          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50">
+            <Clock3 size={30} className="text-amber-600" />
+          </div>
+
+          <h1 className="text-2xl font-bold text-[#25204a]">
+            Booking Not Confirmed
+          </h1>
+
+          <p className="mt-3 text-sm leading-6 text-slate-500">
+            We received your payment, but this booking is not confirmed. Please
+            check your booking and payment history for the latest status.
+          </p>
+
+          <p className="mt-3 text-xs leading-5 text-slate-500">
+            Transaction ID:{" "}
+            <span className="break-all font-mono font-semibold text-[#5145cd]">
+              {payment.transactionId}
+            </span>
+          </p>
+
+          <Link
+            href="/dashboard/passenger/bookings"
+            className="mt-7 inline-flex items-center gap-2 rounded-xl bg-[#5145cd] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#4035b3]"
+          >
+            View My Bookings
+            <ArrowRight size={16} />
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="relative min-h-screen overflow-hidden bg-[#f4f3ff] px-4 py-10 sm:px-6 lg:py-16">
       {/* Background decoration */}
@@ -179,7 +256,7 @@ function SuccessContent() {
           </p>
 
           <h1 className="text-3xl font-extrabold tracking-tight text-[#29235b] sm:text-4xl">
-            You're ready to travel!
+            You&apos;re ready to travel!
           </h1>
 
           <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-500 sm:text-base">
@@ -267,6 +344,18 @@ function SuccessContent() {
                   {payment.quantity} Tickets
                 </p>
               </div>
+
+              {payment.coachLabel && (
+                <div className="col-span-2">
+                  <div className="mb-2 flex items-center gap-2 text-xs font-medium text-slate-400">
+                    <UsersRound size={15} />
+                    COACH
+                  </div>
+                  <p className="text-sm font-bold text-[#29235b]">
+                    Coach {payment.coachLabel}
+                  </p>
+                </div>
+              )}
 
               <div className="col-span-2">
                 <div className="mb-2 text-xs font-medium text-slate-400">

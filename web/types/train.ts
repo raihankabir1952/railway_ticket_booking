@@ -8,6 +8,11 @@ export type TrainOffDay =
   | "THURSDAY"
   | "FRIDAY"
 
+export interface TrainCoach {
+  label: string
+  seatCapacity: number
+}
+
 export interface Train {
   id: string
   name: string
@@ -20,6 +25,7 @@ export interface Train {
     amountMinor: number
     currency: "BDT"
   }
+  coaches?: TrainCoach[]
   capacity: number
   remainingSeats: number
   operatorId: string
@@ -36,7 +42,7 @@ export interface TrainWriteInput {
   destination: string
   departureTime: string
   arrivalTime: string
-  capacity: number
+  coaches: TrainCoach[]
   fare: {
     amountMinor: number
     currency: "BDT"
@@ -57,6 +63,7 @@ export interface TrainDetails {
     amountMinor: number
     currency: "BDT"
   }
+  coaches?: TrainCoach[]
   capacity: number
   confirmedCount?: number | null
   remainingSeats?: number | null
@@ -109,6 +116,7 @@ export interface PublicTrainSummary {
     amountMinor: number
     currency: "BDT"
   }
+  coaches?: TrainCoach[]
   capacity: number
   remainingSeats: number
   status: "ACTIVE"

@@ -5,6 +5,7 @@ import { db } from "../../config/db.ts";
 export type BookingStatus =
   | "PENDING_PAYMENT"
   | "CONFIRMED"
+  | "PAID_UNCONFIRMED"
   | "CANCELLED"
   | "EXPIRED";
 
@@ -25,6 +26,11 @@ export interface Booking {
   journeyDate: string;
 
   quantity: number;
+
+  // Optional for bookings created before coach selection existed (or on
+  // legacy trains without configured coaches).
+  coachKey?: string;
+  coachLabel?: string;
 
   farePerTicketMinor: number;
   totalFareMinor: number;

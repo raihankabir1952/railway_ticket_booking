@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import {
   ArrowRight,
+  CalendarDays,
   Eye,
   LoaderCircle,
   MapPin,
@@ -57,6 +58,18 @@ function DetailsTrainLink({ train }: { train: Train }) {
     >
       <Eye aria-hidden="true" size={15} />
       View Details
+    </Link>
+  )
+}
+
+function InventoryTrainLink({ train }: { train: Train }) {
+  return (
+    <Link
+      href={`/dashboard/operator/trains/${encodeURIComponent(train.id)}/inventory`}
+      className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-[#35C77A]/50 bg-[#35C77A]/10 px-3 text-sm font-semibold text-[#8AE5B1] transition-colors hover:bg-[#35C77A]/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35C77A]"
+    >
+      <CalendarDays aria-hidden="true" size={15} />
+      Inventory
     </Link>
   )
 }
@@ -193,8 +206,9 @@ function TrainCard({
             <h3 className="text-sm font-semibold text-[#B9C7DD]">
               Manage Train
             </h3>
-            <div className="mt-3">
+            <div className="mt-3 flex flex-wrap gap-2">
               <EditTrainLink train={train} />
+              <InventoryTrainLink train={train} />
             </div>
           </aside>
         </div>

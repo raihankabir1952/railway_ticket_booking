@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
+    "test": "node --experimental-strip-types --test lib/payment-outcome.test.mjs lib/coach-selection.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

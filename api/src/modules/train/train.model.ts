@@ -20,6 +20,11 @@ export interface TrainRouteStop {
   fareFromPreviousMinor: number;
 }
 
+export interface TrainCoach {
+  label: string;
+  seatCapacity: number;
+}
+
 export interface Train {
   _id: string;
   name: string;
@@ -37,6 +42,9 @@ export interface Train {
   status: TrainStatus;
   offDays?: TrainOffDay[];
   operatorId?: string;
+  // Optional for legacy trains created before coach configuration existed.
+  coaches?: TrainCoach[];
+  // Total seat capacity. Derived from coaches when coaches are configured.
   capacity: number;
   confirmedCount: number;
   createdAt: string;

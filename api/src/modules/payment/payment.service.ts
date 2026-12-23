@@ -11,6 +11,7 @@ import {
   paymentsCollection,
   type Payment,
 } from "./payment.model.ts";
+import { PAID_UNCONFIRMED_NOTICE } from "./payment.constants.ts";
 
 interface StartPaymentInput {
   bookingId: string;
@@ -328,10 +329,17 @@ const getMyPayments = async (
       toStation: booking?.toStationName ?? "N/A",
       journeyDate: booking?.journeyDate ?? "",
       quantity: booking?.quantity ?? 0,
+      coachLabel: booking?.coachLabel ?? null,
       amountMinor: Number(payment.amount.amountMinor),
       currency: payment.amount.currency,
       provider: payment.provider,
       status: payment.status,
+      bookingStatus: booking?.status ?? null,
+      notice:
+        payment.status === "SUCCEEDED" &&
+        booking?.status === "PAID_UNCONFIRMED"
+          ? PAID_UNCONFIRMED_NOTICE
+          : null,
       paymentDate: payment.createdAt,
     }
   })
@@ -354,6 +362,33 @@ interface CancelPaymentInput {
   transactionId: string;
 }
 
+type VerifiedPaymentOutcome = "CONFIRMED" | "PAID_UNCONFIRMED" | "NO_OP";
+
+const resolveBookingOutcome = (
+  bookingStatus?: string | null,
+): VerifiedPaymentOutcome => {
+  if (bookingStatus === "CONFIRMED") return "CONFIRMED";
+  if (bookingStatus === "PAID_UNCONFIRMED") return "PAID_UNCONFIRMED";
+  return "NO_OP";
+};
+
+const buildVerifiedResult = (
+  payment: Pick<Payment, "_id" | "bookingId">,
+  outcome: VerifiedPaymentOutcome,
+  duplicate: boolean,
+) => {
+  return {
+    status: "verified" as const,
+    outcome,
+    duplicate,
+    paymentId: payment._id,
+    bookingId: payment.bookingId,
+    ...(outcome === "PAID_UNCONFIRMED"
+      ? { notice: PAID_UNCONFIRMED_NOTICE }
+      : {}),
+  };
+};
+
 const verifyPayment = async (input: VerifyPaymentInput) => {
   const { valId, transactionId } = input;
 
@@ -367,8 +402,30 @@ const verifyPayment = async (input: VerifyPaymentInput) => {
     return { status: "payment-not-found" as const };
   }
 
-  // 2. Check current payment status
-  if (payment.status !== "PENDING") {
+  // 2. Duplicate callbacks for an already successful payment are no-ops.
+  // The stored provider validation reference proves the transaction was
+  // verified; reject a replay that does not match it instead of trusting an
+  // arbitrary callback val_id or bypassing provider verification.
+  if (payment.status === "SUCCEEDED") {
+    if (
+      !payment.providerValidationId ||
+      payment.providerValidationId !== valId
+    ) {
+      return { status: "validation-failed" as const };
+    }
+
+    const booking = await bookingCollection.findOne({
+      _id: payment.bookingId,
+    });
+
+    return buildVerifiedResult(
+      payment,
+      resolveBookingOutcome(booking?.status),
+      true,
+    );
+  }
+
+  if (payment.status !== "PENDING" && payment.status !== "EXPIRED") {
     return { status: "payment-not-pending" as const };
   }
 
@@ -422,119 +479,190 @@ const verifyPayment = async (input: VerifyPaymentInput) => {
     return { status: "risk-review" as const };
   }
 
-
-  // 9. Confirm booking and payment together
+  // 9. Confirm or record late success atomically
   const session = client.startSession();
 
-  let result:
-    | "confirmed"
-    | "booking-expired"
-    | "booking-not-pending"
-    | "payment-not-pending" = "confirmed";
+  type VerifyTransactionResult =
+    | {
+        kind: "verified";
+        outcome: VerifiedPaymentOutcome;
+        duplicate: boolean;
+      }
+    | {
+        kind: "status";
+        status:
+          | "booking-expired"
+          | "booking-not-pending"
+          | "payment-not-pending";
+      };
+
+  let txResult: VerifyTransactionResult;
 
   try {
-    await session.withTransaction(async () => {
-      const currentPayment = await paymentsCollection.findOne(
-        {
-          _id: payment._id,
-          status: "PENDING",
-        },
-        { session },
-      );
+    txResult = await session.withTransaction(
+      async (): Promise<VerifyTransactionResult> => {
+        const currentPayment = await paymentsCollection.findOne(
+          { _id: payment._id },
+          { session },
+        );
 
-      if (!currentPayment) {
-        result = "payment-not-pending";
-        return;
-      }
+        if (!currentPayment) {
+          return { kind: "status", status: "payment-not-pending" };
+        }
 
-      const booking = await bookingCollection.findOne(
-        { _id: payment.bookingId },
-        { session },
-      );
+        // Another callback or retry already committed the success. This
+        // callback has already passed provider validation above.
+        if (currentPayment.status === "SUCCEEDED") {
+          const booking = await bookingCollection.findOne(
+            { _id: currentPayment.bookingId },
+            { session },
+          );
 
-      if (!booking || booking.status !== "PENDING_PAYMENT") {
-        result = "booking-not-pending";
-        return;
-      }
+          return {
+            kind: "verified",
+            outcome: resolveBookingOutcome(booking?.status),
+            duplicate: true,
+          };
+        }
 
-      const now = new Date();
+        const now = new Date();
 
-      if (booking.expiresAt <= now) {
-        await bookingCollection.updateOne(
-          {
-            _id: booking._id,
-            status: "PENDING_PAYMENT",
-          },
+        // Step 2 / Option A: provider-verified late success for an expired
+        // payment and expired booking. No capacity is allocated and no ticket
+        // is issued.
+        if (currentPayment.status === "EXPIRED") {
+          const booking = await bookingCollection.findOne(
+            { _id: currentPayment.bookingId },
+            { session },
+          );
+
+          if (!booking || booking.status !== "EXPIRED") {
+            return { kind: "status", status: "booking-not-pending" };
+          }
+
+          const bookingUpdate = await bookingCollection.updateOne(
+            { _id: booking._id, status: "EXPIRED" },
+            {
+              $set: {
+                status: "PAID_UNCONFIRMED",
+                updatedAt: now,
+              },
+            },
+            { session },
+          );
+
+          if (bookingUpdate.modifiedCount !== 1) {
+            throw new Error("Late payment booking update failed.");
+          }
+
+          const paymentUpdate = await paymentsCollection.updateOne(
+            { _id: currentPayment._id, status: "EXPIRED" },
+            {
+              $set: {
+                status: "SUCCEEDED",
+                providerValidationId: valId,
+                receivedAt: now,
+                updatedAt: now,
+              },
+            },
+            { session },
+          );
+
+          if (paymentUpdate.modifiedCount !== 1) {
+            throw new Error("Late payment confirmation failed.");
+          }
+
+          return {
+            kind: "verified",
+            outcome: "PAID_UNCONFIRMED",
+            duplicate: false,
+          };
+        }
+
+        if (currentPayment.status !== "PENDING") {
+          return { kind: "status", status: "payment-not-pending" };
+        }
+
+        const booking = await bookingCollection.findOne(
+          { _id: currentPayment.bookingId },
+          { session },
+        );
+
+        if (!booking || booking.status !== "PENDING_PAYMENT") {
+          return { kind: "status", status: "booking-not-pending" };
+        }
+
+        if (booking.expiresAt <= now) {
+          const expiryUpdate = await bookingCollection.updateOne(
+            { _id: booking._id, status: "PENDING_PAYMENT" },
+            {
+              $set: {
+                status: "EXPIRED",
+                updatedAt: now,
+              },
+            },
+            { session },
+          );
+
+          if (expiryUpdate.modifiedCount !== 1) {
+            throw new Error("Booking expiration update failed.");
+          }
+
+          return { kind: "status", status: "booking-expired" };
+        }
+
+        const bookingUpdate = await bookingCollection.updateOne(
+          { _id: booking._id, status: "PENDING_PAYMENT" },
           {
             $set: {
-              status: "EXPIRED",
+              status: "CONFIRMED",
               updatedAt: now,
             },
           },
           { session },
         );
 
-        result = "booking-expired";
-        return;
-      }
+        if (bookingUpdate.modifiedCount !== 1) {
+          throw new Error("Booking confirmation failed.");
+        }
 
-      const bookingUpdate = await bookingCollection.updateOne(
-        {
-          _id: booking._id,
-          status: "PENDING_PAYMENT",
-        },
-        {
-          $set: {
-            status: "CONFIRMED",
-            updatedAt: now,
+        const paymentUpdate = await paymentsCollection.updateOne(
+          { _id: currentPayment._id, status: "PENDING" },
+          {
+            $set: {
+              status: "SUCCEEDED",
+              providerValidationId: valId,
+              receivedAt: now,
+              updatedAt: now,
+            },
           },
-        },
-        { session },
-      );
+          { session },
+        );
 
-      if (bookingUpdate.modifiedCount !== 1) {
-        throw new Error("Booking confirmation failed.");
-      }
+        if (paymentUpdate.modifiedCount !== 1) {
+          throw new Error("Payment confirmation failed.");
+        }
 
-      const paymentUpdate = await paymentsCollection.updateOne(
-        {
-          _id: currentPayment._id,
-          status: "PENDING",
-        },
-        {
-          $set: {
-            status: "SUCCEEDED",
-            providerValidationId: valId,
-            receivedAt: now,
-            updatedAt: now,
-          },
-        },
-        { session },
-      );
-
-      if (paymentUpdate.modifiedCount !== 1) {
-        throw new Error("Payment confirmation failed.");
-      }
-    });
-
+        return {
+          kind: "verified",
+          outcome: "CONFIRMED",
+          duplicate: false,
+        };
+      },
+      {
+        readConcern: { level: "snapshot" },
+        writeConcern: { w: "majority" },
+      },
+    );
   } finally {
     await session.endSession();
   }
 
-  if (result !== "confirmed") {
-    return {
-      status: result as
-        | "booking-expired"
-        | "booking-not-pending"
-        | "payment-not-pending"
-    };
+  if (txResult.kind === "status") {
+    return { status: txResult.status };
   }
 
-  return {
-    status: "verified" as const,
-    paymentId: payment._id,
-    bookingId: payment.bookingId,
-  };
+  return buildVerifiedResult(payment, txResult.outcome, txResult.duplicate);
 };
 
 //Fail Payment

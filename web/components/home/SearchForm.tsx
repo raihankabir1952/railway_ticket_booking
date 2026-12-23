@@ -6,7 +6,7 @@ import { CalendarDays, LoaderCircle, MapPin, Search } from "lucide-react"
 import { motion, useReducedMotion } from "framer-motion"
 import { authClient } from "@/lib/auth-client"
 import { getTrainSearchStations } from "@/lib/api/stations"
-import { getDhakaToday, isCalendarDate } from "@/lib/dates"
+import { getBookingDateError, getDhakaBookingWindow } from "@/lib/dates"
 import type { TrainSearchStation } from "@/types/station"
 
 interface SearchableStationFieldProps {
@@ -166,7 +166,14 @@ export default function SearchForm() {
   const [journeyDate, setJourneyDate] = useState("")
   const [validationMessage, setValidationMessage] = useState("")
   const [isSearching, setIsSearching] = useState(false)
-  const today = getDhakaToday()
+  const [bookingWindow, setBookingWindow] = useState(() =>
+    getDhakaBookingWindow(),
+  )
+  const { today, maxDate } = bookingWindow
+
+  function refreshBookingWindow() {
+    setBookingWindow(getDhakaBookingWindow())
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -232,16 +239,10 @@ export default function SearchForm() {
       setValidationMessage("From and To stations must be different.")
       return
     }
-    if (!journeyDate) {
-      setValidationMessage("Choose a journey date.")
-      return
-    }
-    if (!isCalendarDate(journeyDate)) {
-      setValidationMessage("Enter a valid journey date.")
-      return
-    }
-    if (journeyDate < today) {
-      setValidationMessage("Journey date cannot be in the past.")
+    const dateError = getBookingDateError(journeyDate)
+    if (dateError) {
+      refreshBookingWindow()
+      setValidationMessage(dateError)
       return
     }
     if (isSessionPending) {
@@ -263,6 +264,14 @@ export default function SearchForm() {
     setIsSearching(true)
     router.push(searchPath)
   }
+
+  const isDateValidationMessage =
+    validationMessage === "Choose a journey date." ||
+    validationMessage === "Enter a valid journey date." ||
+    validationMessage === "Journey date cannot be in the past." ||
+    validationMessage.startsWith(
+      "Journey date must be within the 7-day booking window",
+    )
 
   return (
     <form
@@ -306,9 +315,7 @@ export default function SearchForm() {
         />
         <div
           className={`min-w-0 rounded-2xl border bg-slate-50/80 px-4 py-3 transition-colors focus-within:border-[#35C77A] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#35C77A]/10 ${
-            validationMessage === "Choose a journey date." ||
-            validationMessage === "Enter a valid journey date." ||
-            validationMessage === "Journey date cannot be in the past."
+            isDateValidationMessage
               ? "border-rose-400"
               : "border-slate-200"
           }`}
@@ -331,10 +338,13 @@ export default function SearchForm() {
               name="journey-date"
               type="date"
               min={today}
+              max={maxDate}
               required
               value={journeyDate}
+              onFocus={refreshBookingWindow}
               onChange={(event) => {
                 setJourneyDate(event.target.value)
+                refreshBookingWindow()
                 setValidationMessage("")
               }}
               className="w-full min-w-0 bg-transparent text-sm font-semibold text-[#142B45] outline-none"

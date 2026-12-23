@@ -16,6 +16,7 @@ import {
   TrainApiError,
 } from "@/lib/api/trains"
 import { getAvailability } from "@/lib/api/booking"
+import { getBookingDateError } from "@/lib/dates"
 import type { PublicTrainDetails as PublicTrain } from "@/types/train"
 
 function formatTime(value: string | null | undefined): string {
@@ -77,6 +78,7 @@ export default function PublicTrainDetails({
   const from = searchParams.get("from") || ""
   const to = searchParams.get("to") || ""
   const date = searchParams.get("date") || ""
+  const bookingDateError = date ? getBookingDateError(date) : ""
 
   const bookingUrl =
     `/booking?trainId=${encodeURIComponent(trainId)}` +
@@ -135,7 +137,7 @@ export default function PublicTrainDetails({
 
   // Load live seat availability
   useEffect(() => {
-    if (!from || !to || !date) {
+    if (!from || !to || !date || bookingDateError) {
       setAvailability(null)
       setAvailabilityError("")
       setIsLoadingAvailability(false)
@@ -192,7 +194,7 @@ export default function PublicTrainDetails({
       controller.abort()
       clearInterval(intervalId)
     }
-  }, [trainId, from, to, date])
+  }, [trainId, from, to, date, bookingDateError])
 
   if (isLoading) {
     return (
@@ -438,13 +440,24 @@ export default function PublicTrainDetails({
               </p>
             )}
 
-            {from && to && date && (
-              <Link
-                href={bookingUrl}
-                className="mt-6 flex min-h-12 w-full items-center justify-center rounded-xl bg-[#35C77A] px-5 text-sm font-semibold text-[#142B45] transition-colors hover:bg-[#29B86B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#142B45]"
+            {bookingDateError ? (
+              <p
+                role="alert"
+                className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800"
               >
-                Book Now
-              </Link>
+                {bookingDateError}
+              </p>
+            ) : (
+              from &&
+              to &&
+              date && (
+                <Link
+                  href={bookingUrl}
+                  className="mt-6 flex min-h-12 w-full items-center justify-center rounded-xl bg-[#35C77A] px-5 text-sm font-semibold text-[#142B45] transition-colors hover:bg-[#29B86B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#142B45]"
+                >
+                  Book Now
+                </Link>
+              )
             )}
           </section>
         </div>

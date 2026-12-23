@@ -1,7 +1,7 @@
 
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import {
   CalendarDays,
@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   LoaderCircle,
   RefreshCw,
+  UsersRound,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -29,6 +30,13 @@ import {
   TrainApiError,
 } from "@/lib/api/trains"
 
+import { getBookingDateError } from "@/lib/dates"
+import {
+  canSubmitCoachSelection,
+  findCoachByKey,
+  getSelectableCoachLimit,
+  isCoachSelectable,
+} from "@/lib/coach-selection"
 import type { PublicTrainDetails } from "@/types/train"
 
 function formatTime(value: string | null | undefined): string {
@@ -57,11 +65,24 @@ export default function BookingPage() {
   const from = searchParams.get("from") || ""
   const to = searchParams.get("to") || ""
   const date = searchParams.get("date") || ""
+  const bookingDateError = date ? getBookingDateError(date) : ""
+  const availabilityQueryKey = [trainId, from, to, date].join("|")
 
   const [train, setTrain] = useState<PublicTrainDetails | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [quantity, setQuantity] = useState(1)
+  const [coachSelection, setCoachSelection] = useState<{
+    queryKey: string
+    coachKey: string
+  } | null>(null)
+  const [availabilityRefreshKey, setAvailabilityRefreshKey] = useState(0)
   const [isProcessing, setIsProcessing] = useState(false)
+  const lastAvailabilityQueryRef = useRef("")
+  const isFirstSelectionRenderRef = useRef(true)
+  const selectedCoachKey =
+    coachSelection?.queryKey === availabilityQueryKey
+      ? coachSelection.coachKey
+      : null
 
   const [availability, setAvailability] = useState<
     Awaited<ReturnType<typeof getAvailability>> | null
@@ -115,12 +136,32 @@ export default function BookingPage() {
     return () => controller.abort()
   }, [trainId])
 
+  // Revalidate live availability whenever quantity or selected coach changes.
+  useEffect(() => {
+    if (isFirstSelectionRenderRef.current) {
+      isFirstSelectionRenderRef.current = false
+      return
+    }
+
+    setAvailabilityRefreshKey((current) => current + 1)
+  }, [quantity, selectedCoachKey])
+
   // Load and refresh live seat availability
   useEffect(() => {
-    if (!train || !trainId || !from || !to || !date) {
+    if (!train || !trainId || !from || !to || !date || bookingDateError) {
       setAvailability(null)
+      setAvailabilityError("")
       setIsLoadingAvailability(false)
       return
+    }
+
+    const isNewQuery =
+      lastAvailabilityQueryRef.current !== availabilityQueryKey
+
+    if (isNewQuery) {
+      lastAvailabilityQueryRef.current = availabilityQueryKey
+      setAvailability(null)
+      setAvailabilityError("")
     }
 
     const fromIndex = train.route.findIndex(
@@ -141,7 +182,7 @@ export default function BookingPage() {
     }
 
     const controller = new AbortController()
-    let isFirstLoad = true
+    let isFirstLoad = isNewQuery
 
     const loadAvailability = async () => {
       if (isFirstLoad) {
@@ -188,7 +229,16 @@ export default function BookingPage() {
       clearInterval(interval)
       controller.abort()
     }
-  }, [train, trainId, from, to, date])
+  }, [
+    train,
+    trainId,
+    from,
+    to,
+    date,
+    bookingDateError,
+    availabilityRefreshKey,
+    availabilityQueryKey,
+  ])
 
   // Keep quantity within current availability
   useEffect(() => {
@@ -269,19 +319,30 @@ export default function BookingPage() {
   const totalFareMinor = journeyFareMinor * quantity
 
   const availableSeats = availability?.availableSeats ?? 0
+  const coaches = availability?.coaches ?? []
+  const hasCoachOptions = coaches.length > 0
+  const selectedCoach = findCoachByKey(coaches, selectedCoachKey)
+  const selectedCoachSelectable = isCoachSelectable(selectedCoach, quantity)
+  const maxSelectableQuantity = getSelectableCoachLimit(
+    coaches,
+    selectedCoachKey,
+    availableSeats,
+  )
 
   const canConfirmBooking =
     isValidRoute &&
+    !bookingDateError &&
     !isProcessing &&
     !isLoadingAvailability &&
     !availabilityError &&
     availability !== null &&
     availableSeats > 0 &&
-    quantity <= availableSeats
+    quantity <= availableSeats &&
+    canSubmitCoachSelection(coaches, selectedCoachKey, quantity)
 
   // Ticket quantity controls
   const increaseQuantity = () => {
-    if (availability && quantity < availability.availableSeats) {
+    if (availability && quantity < maxSelectableQuantity) {
       setQuantity((previous) => previous + 1)
     }
   }
@@ -301,6 +362,12 @@ export default function BookingPage() {
       return
     }
 
+    const journeyDateError = getBookingDateError(date)
+    if (journeyDateError) {
+      toast.error(journeyDateError)
+      return
+    }
+
     if (isLoadingAvailability || !availability) {
       toast.error("Seat availability is not ready yet.")
       return
@@ -316,6 +383,18 @@ export default function BookingPage() {
       return
     }
 
+    if (hasCoachOptions && !selectedCoach) {
+      toast.error("Please select a coach.")
+      return
+    }
+
+    if (hasCoachOptions && !selectedCoachSelectable) {
+      toast.error(
+        `Coach ${selectedCoach?.label ?? ""} does not have enough capacity for ${quantity} ticket(s).`,
+      )
+      return
+    }
+
     try {
       setIsProcessing(true)
 
@@ -326,6 +405,9 @@ export default function BookingPage() {
         toStation: to,
         journeyDate: date,
         quantity,
+        ...(hasCoachOptions && selectedCoach
+          ? { coachKey: selectedCoach.key }
+          : {}),
       })
 
       toast.success("Booking created successfully!")
@@ -344,6 +426,8 @@ export default function BookingPage() {
           : "Failed to process booking.",
       )
 
+      // Coach capacity or availability may have changed under us.
+      setAvailabilityRefreshKey((current) => current + 1)
       setIsProcessing(false)
     }
   }
@@ -583,6 +667,145 @@ export default function BookingPage() {
               )}
             </section>
 
+            {/* Coach Selection */}
+            <section className="rounded-2xl border border-[#E3EAF0] bg-white p-6 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="flex size-11 items-center justify-center rounded-xl bg-[#EAF8F0]">
+                  <UsersRound className="size-5 text-[#208B53]" />
+                </div>
+
+                <div>
+                  <h2 className="font-bold text-[#142B45]">
+                    Select Coach
+                  </h2>
+                  <p className="text-xs text-[#8493A1]">
+                    Choose one coach for your journey
+                  </p>
+                </div>
+              </div>
+
+              {isLoadingAvailability && !availability ? (
+                <div className="mt-6 flex items-center gap-3 text-sm text-[#667789]">
+                  <LoaderCircle className="size-5 animate-spin text-[#35C77A]" />
+                  Loading coach availability...
+                </div>
+              ) : availabilityError ? (
+                <p className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-600">
+                  {availabilityError}
+                </p>
+              ) : availability ? (
+                coaches.length === 0 ? (
+                  <p className="mt-5 rounded-xl bg-[#F7F9FB] p-4 text-sm text-[#667789]">
+                    This train uses general seating. Continue with your
+                    ticket quantity.
+                  </p>
+                ) : (
+                  <>
+                    <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                      {coaches.map((coach) => {
+                        const isSelected = selectedCoachKey === coach.key
+                        const selectable = isCoachSelectable(coach, quantity)
+
+                        return (
+                          <button
+                            key={coach.key}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() =>
+                              setCoachSelection({
+                                queryKey: availabilityQueryKey,
+                                coachKey: coach.key,
+                              })
+                            }
+                            disabled={!selectable || isProcessing}
+                            className={`rounded-xl border p-4 text-left transition ${
+                              isSelected
+                                ? "border-[#35C77A] bg-[#EAF8F0] ring-2 ring-[#35C77A]/20"
+                                : "border-[#DCE5EC] bg-white hover:border-[#35C77A]"
+                            } disabled:cursor-not-allowed disabled:border-[#E8EEF2] disabled:bg-[#F7F9FB] disabled:opacity-60`}
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="font-bold text-[#142B45]">
+                                Coach {coach.label}
+                              </span>
+
+                              {isSelected ? (
+                                <span className="rounded-full bg-[#DDF5E7] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#208B53]">
+                                  Selected
+                                </span>
+                              ) : !selectable ? (
+                                <span className="rounded-full bg-[#EEF2F5] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#8493A1]">
+                                  Unavailable
+                                </span>
+                              ) : null}
+                            </div>
+
+                            <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                              <div className="rounded-lg bg-white/80 p-2">
+                                <p className="text-base font-bold text-[#142B45]">
+                                  {coach.capacity}
+                                </p>
+                                <p className="mt-0.5 text-[10px] font-medium text-[#8493A1]">
+                                  Total
+                                </p>
+                              </div>
+
+                              <div className="rounded-lg bg-white/80 p-2">
+                                <p className="text-base font-bold text-[#142B45]">
+                                  {coach.bookedSeats}
+                                </p>
+                                <p className="mt-0.5 text-[10px] font-medium text-[#8493A1]">
+                                  Occupied
+                                </p>
+                              </div>
+
+                              <div className="rounded-lg bg-white/80 p-2">
+                                <p
+                                  className={`text-base font-bold ${
+                                    coach.availableSeats > 0
+                                      ? "text-[#208B53]"
+                                      : "text-red-600"
+                                  }`}
+                                >
+                                  {coach.availableSeats}
+                                </p>
+                                <p className="mt-0.5 text-[10px] font-medium text-[#8493A1]">
+                                  Available
+                                </p>
+                              </div>
+                            </div>
+
+                            {!selectable && (
+                              <p className="mt-3 text-xs font-medium text-[#8493A1]">
+                                Not enough capacity for {quantity} ticket
+                                {quantity === 1 ? "" : "s"}.
+                              </p>
+                            )}
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {selectedCoach && !selectedCoachSelectable && (
+                      <p
+                        role="alert"
+                        className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-600"
+                      >
+                        Coach {selectedCoach.label} does not have enough
+                        capacity for {quantity} ticket
+                        {quantity === 1 ? "" : "s"}. Choose another coach or
+                        reduce the quantity.
+                      </p>
+                    )}
+                  </>
+                )
+              ) : (
+                <p className="mt-5 text-sm text-[#667789]">
+                  Coach availability is not available.
+                </p>
+              )}
+            </section>
+
             {/* Ticket Quantity */}
             <section className="rounded-2xl border border-[#E3EAF0] bg-white p-6 shadow-sm">
               <div className="flex items-center gap-3">
@@ -608,7 +831,7 @@ export default function BookingPage() {
 
                   <p className="mt-1 text-xs text-[#8493A1]">
                     {availability
-                      ? `Maximum ${availability.availableSeats} available seats`
+                      ? `Maximum ${maxSelectableQuantity} available seats`
                       : "Checking seat availability..."}
                   </p>
                 </div>
@@ -634,7 +857,7 @@ export default function BookingPage() {
                     onClick={increaseQuantity}
                     disabled={
                       !availability ||
-                      quantity >= availability.availableSeats ||
+                      quantity >= maxSelectableQuantity ||
                       isProcessing
                     }
                     className="flex size-10 items-center justify-center rounded-lg bg-[#35C77A] text-white transition hover:bg-[#28AE67] disabled:cursor-not-allowed disabled:opacity-40"
@@ -679,6 +902,20 @@ export default function BookingPage() {
                 </span>
               </div>
 
+              {hasCoachOptions && (
+                <div className="flex justify-between gap-3 text-sm">
+                  <span className="text-[#667789]">
+                    Selected coach
+                  </span>
+
+                  <span className="font-semibold text-[#142B45]">
+                    {selectedCoach
+                      ? `Coach ${selectedCoach.label}`
+                      : "Not selected"}
+                  </span>
+                </div>
+              )}
+
               <div className="border-t border-dashed border-[#DCE5EC]" />
 
               <div className="flex justify-between gap-3">
@@ -690,6 +927,15 @@ export default function BookingPage() {
                   {formatFare(totalFareMinor)}
                 </span>
               </div>
+
+              {bookingDateError && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700"
+                >
+                  {bookingDateError}
+                </p>
+              )}
 
               <button
                 type="button"

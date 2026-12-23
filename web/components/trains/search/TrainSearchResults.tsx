@@ -16,8 +16,7 @@ import {
 import { TrainApiError, searchTrains } from "@/lib/api/trains"
 import {
   formatJourneyDate,
-  getDhakaToday,
-  isCalendarDate,
+  getBookingDateError,
 } from "@/lib/dates"
 import { Pagination } from "@/components/ui/pagination"
 import type { PaginationMeta } from "@/types/pagination"
@@ -40,15 +39,7 @@ function validateSearch(from: string, to: string, date: string): string {
     return "From and To stations must be different."
   }
 
-  if (!isCalendarDate(date)) {
-    return "The journey date is not valid."
-  }
-
-  if (date < getDhakaToday()) {
-    return "The journey date cannot be in the past."
-  }
-
-  return ""
+  return getBookingDateError(date)
 }
 
 export default function TrainSearchResults({

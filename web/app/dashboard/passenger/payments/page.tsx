@@ -30,7 +30,16 @@ const formatDate = (date: string) =>
     year: "numeric",
   })
 
-function PaymentStatusBadge({ status }: { status: string }) {
+function PaymentStatusBadge({
+  status,
+  bookingStatus,
+}: {
+  status: string
+  bookingStatus: string | null
+}) {
+  const isPaidButUnconfirmed =
+    status === "SUCCEEDED" && bookingStatus === "PAID_UNCONFIRMED"
+
   const styles: Record<string, string> = {
     SUCCEEDED: "bg-green-50 text-green-700",
     PENDING: "bg-amber-50 text-amber-700",
@@ -42,10 +51,12 @@ function PaymentStatusBadge({ status }: { status: string }) {
   return (
     <span
       className={`rounded-full px-3 py-1 text-xs font-semibold ${
-        styles[status] ?? "bg-gray-100 text-gray-600"
+        isPaidButUnconfirmed
+          ? "bg-amber-50 text-amber-700"
+          : (styles[status] ?? "bg-gray-100 text-gray-600")
       }`}
     >
-      {status}
+      {isPaidButUnconfirmed ? "PAID · NOT CONFIRMED" : status}
     </span>
   )
 }
@@ -204,8 +215,17 @@ export default function PassengerPaymentsPage() {
                   </div>
                 </div>
 
-                <PaymentStatusBadge status={payment.status} />
+                <PaymentStatusBadge
+                  status={payment.status}
+                  bookingStatus={payment.bookingStatus}
+                />
               </div>
+
+              {payment.notice && (
+                <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold leading-6 text-amber-800">
+                  {payment.notice}
+                </div>
+              )}
 
               <div className="grid gap-5 py-5 sm:grid-cols-2 lg:grid-cols-3">
                 <div>

@@ -2,6 +2,12 @@
 import { trainCollection } from "../train/train.model.ts";
 import { stationCollection } from "../station/station.model.ts";
 import { bookingCollection } from "../booking/booking.model.ts";
+import {
+    calculateMaxBookedSeats,
+    calculateMaxBookedSeatsForCoach,
+} from "../booking/booking-capacity.ts";
+import { normalizeCoachLabel } from "./coach-inventory.model.ts";
+import { resolveEffectiveDateCapacity } from "./coach-inventory.service.ts";
 
 interface GetAvailabilityInput {
     trainId: string;
@@ -121,37 +127,48 @@ const getAvailability = async (input: GetAvailabilityInput) => {
         })
         .toArray();
 
-    let maxBookedSeats = 0;
+    const maxBookedSeats = calculateMaxBookedSeats(
+        bookings,
+        fromStopIndex,
+        toStopIndex,
+        now,
+    );
 
-    for (
-        let segment = fromStopIndex;
-        segment < toStopIndex;
-        segment++
-    ) {
-        const bookedSeats = bookings.reduce(
-            (total, booking) => {
-                const overlaps =
-                    booking.fromStopIndex <= segment &&
-                    booking.toStopIndex > segment;
-
-                return overlaps ? total + booking.quantity : total;
-            },
-            0,
-        );
-
-        maxBookedSeats = Math.max(maxBookedSeats, bookedSeats);
-    }
+    const effectiveCapacity = await resolveEffectiveDateCapacity(
+        train,
+        journeyDate,
+    );
 
     const availableSeats = Math.max(
         0,
-        train.capacity - maxBookedSeats,
+        effectiveCapacity.totalCapacity - maxBookedSeats,
     );
+
+    const coaches = effectiveCapacity.coaches.map((coach) => {
+        const key = normalizeCoachLabel(coach.label);
+        const coachBookedSeats = calculateMaxBookedSeatsForCoach(
+            bookings,
+            key,
+            fromStopIndex,
+            toStopIndex,
+            now,
+        );
+
+        return {
+            key,
+            label: coach.label,
+            capacity: coach.capacity,
+            bookedSeats: coachBookedSeats,
+            availableSeats: Math.max(0, coach.capacity - coachBookedSeats),
+        };
+    });
 
     return {
         status: "success" as const,
-        capacity: train.capacity,
+        capacity: effectiveCapacity.totalCapacity,
         bookedSeats: maxBookedSeats,
         availableSeats,
+        coaches,
         journeyDate,
         fromStation: from.name,
         toStation: to.name,

@@ -18,6 +18,7 @@ export interface BookingTicket {
   departureTime: string | null;
   arrivalTime: string | null;
   quantity: number;
+  coachLabel: string | null;
   passengerName: string;
   passengerEmail: string;
   totalFareMinor: number;
@@ -152,6 +153,7 @@ const getBookingTicket = async (
       departureTime,
       arrivalTime,
       quantity: booking.quantity,
+      coachLabel: booking.coachLabel ?? null,
       passengerName: passenger.name,
       passengerEmail: passenger.email,
       totalFareMinor: Number(payment.amount.amountMinor),

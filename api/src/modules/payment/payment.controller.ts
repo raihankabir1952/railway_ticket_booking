@@ -2,16 +2,23 @@
 import type { Request, Response } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 
-import { auth } from "../../lib/auth.ts";
 import {
   buildPaginationMeta,
   parsePagination,
 } from "../../lib/pagination.ts";
 import paymentService from "./payment.service.ts";
 
+// Load Better Auth lazily so importing the payment callback handlers does not
+// initialize the auth adapter and its database client as a side effect.
+const getAuth = async () => {
+  const { auth } = await import("../../lib/auth.ts");
+  return auth;
+};
+
 
 const getMyPayments = async (req: Request, res: Response) => {
   try {
+    const auth = await getAuth();
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
     })
@@ -61,6 +68,7 @@ const getMyPayments = async (req: Request, res: Response) => {
 const startPayment = async (req: Request, res: Response) => {
   try {
     // 1. Get logged-in user session
+    const auth = await getAuth();
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
     });
@@ -179,9 +187,18 @@ const successCallback = async (req: Request, res: Response) => {
 
     switch (result.status) {
       case "verified":
-        return res.redirect(
-          `${process.env.WEB_URL}/payment/success?bookingId=${result.bookingId}&paymentId=${result.paymentId}`,
-        );
+        if (
+          result.outcome === "CONFIRMED" ||
+          result.outcome === "PAID_UNCONFIRMED"
+        ) {
+          return res.redirect(
+            `${process.env.WEB_URL}/payment/success?paymentId=${result.paymentId}`,
+          );
+        }
+
+        return res.status(409).send({
+          message: "Payment is not linked to a confirmable booking.",
+        });
 
       case "payment-not-found":
         return res.status(404).send({
@@ -310,6 +327,7 @@ const getOperatorBookingSummary = async (
   res: Response,
 ) => {
   try {
+    const auth = await getAuth();
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
     });
@@ -348,6 +366,7 @@ const getOperatorDashboardAnalytics = async (
   res: Response,
 ) => {
   try {
+    const auth = await getAuth();
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
     });
@@ -395,6 +414,7 @@ const getAdminDashboardAnalytics = async (
   res: Response,
 ) => {
   try {
+    const auth = await getAuth();
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
     });

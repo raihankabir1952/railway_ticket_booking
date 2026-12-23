@@ -13,6 +13,10 @@ const validTrainRequest = {
   destination: "Chattogram",
   departureTime: "07:00",
   arrivalTime: "13:00",
+  coaches: [
+    { label: "A", seatCapacity: 40 },
+    { label: "B", seatCapacity: 60 },
+  ],
   capacity: 100,
   fare: {
     amountMinor: 50000,
@@ -355,6 +359,154 @@ test("rejects route and fare changes when bookings exist", async (t) => {
   assert.equal(updateOne.mock.callCount(), 0);
 });
 
+test("updates coach configuration and derives total capacity", async (t) => {
+  const existingTrain = makeTrain();
+  const coaches = [
+    { label: "A", seatCapacity: 40 },
+    { label: "B", seatCapacity: 40 },
+    { label: "C", seatCapacity: 50 },
+    { label: "D", seatCapacity: 50 },
+  ];
+  const updatedTrain = makeTrain({ coaches, capacity: 180 });
+  let trainLookupCount = 0;
+  t.mock.method(trainCollection, "findOne", async () => {
+    trainLookupCount += 1;
+    return trainLookupCount === 1 ? existingTrain : updatedTrain;
+  });
+  const updateOne = t.mock.method(trainCollection, "updateOne", async () => ({
+    acknowledged: true,
+    matchedCount: 1,
+    modifiedCount: 1,
+    upsertedCount: 0,
+    upsertedId: null,
+  }));
+
+  const result = await trainServices.updateTrain(trainId, operatorId, {
+    coaches,
+  });
+
+  assert.equal(result.status, "success");
+  assert.deepEqual(updateOne.mock.calls[0]?.arguments[0], {
+    _id: trainId,
+    operatorId,
+    confirmedCount: { $lte: 180 },
+  });
+  const updateDocument = updateOne.mock.calls[0]?.arguments[1];
+  assert.ok(updateDocument && !Array.isArray(updateDocument));
+  assert.deepEqual(updateDocument.$set?.coaches, coaches);
+  assert.equal(updateDocument.$set?.capacity, 180);
+  if (result.status === "success") {
+    assert.equal(result.train.capacity, 180);
+    assert.deepEqual(result.train.coaches, coaches);
+  }
+});
+
+test("rejects invalid coach updates and capacity mismatches without writing", async (t) => {
+  const findOne = t.mock.method(trainCollection, "findOne", async () => null);
+  const updateOne = t.mock.method(trainCollection, "updateOne", async () => ({
+    acknowledged: true,
+    matchedCount: 1,
+    modifiedCount: 1,
+    upsertedCount: 0,
+    upsertedId: null,
+  }));
+
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, {
+      coaches: [
+        { label: "A", seatCapacity: 40 },
+        { label: "A", seatCapacity: 50 },
+      ],
+    }),
+    {
+      status: "invalid-input",
+      message: "Coach labels must be unique within a train.",
+    },
+  );
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, {
+      coaches: [
+        { label: "A", seatCapacity: 0 },
+        { label: "B", seatCapacity: -2 },
+      ],
+    }),
+    {
+      status: "invalid-input",
+      message: "Each coach seatCapacity must be a positive integer.",
+    },
+  );
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, {
+      coaches: [{ label: "A", seatCapacity: 1.5 }],
+    }),
+    {
+      status: "invalid-input",
+      message: "Each coach seatCapacity must be a positive integer.",
+    },
+  );
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, { coaches: [] }),
+    {
+      status: "invalid-input",
+      message: "At least one coach is required.",
+    },
+  );
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, {
+      coaches: [{ label: "A", seatCapacity: 40 }],
+      capacity: 100,
+    }),
+    {
+      status: "invalid-input",
+      message: "capacity must match the total seat capacity of the coaches.",
+    },
+  );
+  assert.equal(findOne.mock.callCount(), 0);
+  assert.equal(updateOne.mock.callCount(), 0);
+});
+
+test("rejects derived coach capacity below confirmed tickets", async (t) => {
+  t.mock.method(trainCollection, "findOne", async () => makeTrain());
+  const updateOne = t.mock.method(trainCollection, "updateOne", async () => ({
+    acknowledged: true,
+    matchedCount: 1,
+    modifiedCount: 1,
+    upsertedCount: 0,
+    upsertedId: null,
+  }));
+
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, {
+      coaches: [{ label: "A", seatCapacity: 3 }],
+    }),
+    { status: "capacity-conflict" },
+  );
+  assert.equal(updateOne.mock.callCount(), 0);
+});
+
+test("rejects direct capacity changes when coaches are configured", async (t) => {
+  t.mock.method(trainCollection, "findOne", async () =>
+    makeTrain({ coaches: [{ label: "A", seatCapacity: 100 }] }),
+  );
+  const updateOne = t.mock.method(trainCollection, "updateOne", async () => ({
+    acknowledged: true,
+    matchedCount: 1,
+    modifiedCount: 1,
+    upsertedCount: 0,
+    upsertedId: null,
+  }));
+
+  assert.deepEqual(
+    await trainServices.updateTrain(trainId, operatorId, { capacity: 120 }),
+    {
+      status: "invalid-input",
+      message:
+        "capacity cannot be changed directly when coaches are configured. Update the coaches instead.",
+    },
+  );
+  assert.equal(updateOne.mock.callCount(), 0);
+});
+
 test("rejects malformed editable fields", async (t) => {
   const findOne = t.mock.method(trainCollection, "findOne", async () => null);
 
@@ -594,13 +746,17 @@ test("creates an Operator train with requested capacity and session ownership", 
   assert.ok(insertedTrain);
   assert.equal(insertedTrain.operatorId, operatorId);
   assert.equal(insertedTrain.capacity, 100);
+  assert.deepEqual(insertedTrain.coaches, [
+    { label: "A", seatCapacity: 40 },
+    { label: "B", seatCapacity: 60 },
+  ]);
   assert.equal(insertedTrain.confirmedCount, 0);
   assert.equal(insertedTrain.timezone, "Asia/Dhaka");
   assert.equal(insertedTrain.createdAt, insertedTrain.updatedAt);
   assert.match(result.train._id, /^[a-f\d]{24}$/i);
 });
 
-test("creates trains with different positive capacities", async (t) => {
+test("creates trains with different positive capacities derived from coaches", async (t) => {
   const insertOne = t.mock.method(
     trainCollection,
     "insertOne",
@@ -609,17 +765,157 @@ test("creates trains with different positive capacities", async (t) => {
       insertedId: "mock-train-id",
     }),
   );
-  const capacity = 360;
+  const coaches = [
+    { label: "A", seatCapacity: 90 },
+    { label: "B", seatCapacity: 90 },
+    { label: "C", seatCapacity: 90 },
+    { label: "D", seatCapacity: 90 },
+  ];
+
+  const request = { ...validTrainRequest, coaches };
+  delete (request as { capacity?: unknown }).capacity;
 
   const result = await trainServices.createTrain(
-    { ...validTrainRequest, capacity },
+    request,
     { id: "operator-user-id", role: "OPERATOR" },
   );
 
   assert.equal(result.status, "success");
   const insertedTrain = insertOne.mock.calls[0]?.arguments[0];
   assert.ok(insertedTrain);
-  assert.equal(insertedTrain.capacity, capacity);
+  assert.equal(insertedTrain.capacity, 360);
+  assert.deepEqual(insertedTrain.coaches, coaches);
+});
+
+test("rejects invalid or duplicate coach configurations on create", async (t) => {
+  const insertOne = t.mock.method(
+    trainCollection,
+    "insertOne",
+    async () => ({
+      acknowledged: true,
+      insertedId: "mock-train-id",
+    }),
+  );
+  const creator = {
+    id: "operator-user-id",
+    role: "OPERATOR" as const,
+  };
+
+  const missingCoaches = { ...validTrainRequest };
+  delete (missingCoaches as { coaches?: unknown }).coaches;
+  assert.deepEqual(await trainServices.createTrain(missingCoaches, creator), {
+    status: "invalid-input",
+    message: "coaches must be an array.",
+  });
+
+  assert.deepEqual(
+    await trainServices.createTrain(
+      { ...validTrainRequest, coaches: [] },
+      creator,
+    ),
+    {
+      status: "invalid-input",
+      message: "At least one coach is required.",
+    },
+  );
+
+  assert.deepEqual(
+    await trainServices.createTrain(
+      {
+        ...validTrainRequest,
+        coaches: [
+          { label: "A", seatCapacity: 40 },
+          { label: "a", seatCapacity: 50 },
+        ],
+      },
+      creator,
+    ),
+    {
+      status: "invalid-input",
+      message: "Coach labels must be unique within a train.",
+    },
+  );
+
+  for (const seatCapacity of [0, -5, 12.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.deepEqual(
+      await trainServices.createTrain(
+        {
+          ...validTrainRequest,
+          coaches: [{ label: "A", seatCapacity }],
+        },
+        creator,
+      ),
+      {
+        status: "invalid-input",
+        message: "Each coach seatCapacity must be a positive integer.",
+      },
+    );
+  }
+
+  assert.deepEqual(
+    await trainServices.createTrain(
+      {
+        ...validTrainRequest,
+        coaches: [{ label: "  ", seatCapacity: 40 }],
+      },
+      creator,
+    ),
+    {
+      status: "invalid-input",
+      message: "Each coach label is required and must be a non-empty string.",
+    },
+  );
+
+  assert.deepEqual(
+    await trainServices.createTrain(
+      { ...validTrainRequest, capacity: 999 },
+      creator,
+    ),
+    {
+      status: "invalid-input",
+      message: "capacity must match the total seat capacity of the coaches.",
+    },
+  );
+
+  assert.equal(insertOne.mock.callCount(), 0);
+});
+
+test("derives total capacity from trimmed coaches and ignores client capacity when omitted", async (t) => {
+  const insertOne = t.mock.method(
+    trainCollection,
+    "insertOne",
+    async () => ({
+      acknowledged: true,
+      insertedId: "mock-train-id",
+    }),
+  );
+
+  const request = {
+    ...validTrainRequest,
+    coaches: [
+      { label: " A ", seatCapacity: 40 },
+      { label: "B", seatCapacity: 50 },
+      { label: "C", seatCapacity: 50 },
+      { label: "D", seatCapacity: 50 },
+    ],
+  };
+  delete (request as { capacity?: unknown }).capacity;
+
+  const result = await trainServices.createTrain(request, {
+    id: "operator-user-id",
+    role: "OPERATOR",
+  });
+
+  assert.equal(result.status, "success");
+  const insertedTrain = insertOne.mock.calls[0]?.arguments[0];
+  assert.ok(insertedTrain);
+  assert.equal(insertedTrain.capacity, 190);
+  assert.deepEqual(insertedTrain.coaches, [
+    { label: "A", seatCapacity: 40 },
+    { label: "B", seatCapacity: 50 },
+    { label: "C", seatCapacity: 50 },
+    { label: "D", seatCapacity: 50 },
+  ]);
 });
 
 test("creates Admin trains without assigning an operatorId", async (t) => {
@@ -673,11 +969,12 @@ test("rejects invalid capacity and client-supplied server-owned fields without w
       message: "Field 'operatorId' is not allowed.",
     },
   );
-  for (const capacity of [undefined, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
-    const request = { ...validTrainRequest, capacity };
-    if (capacity === undefined) delete request.capacity;
+  for (const capacity of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
     assert.deepEqual(
-      await trainServices.createTrain(request, creator),
+      await trainServices.createTrain(
+        { ...validTrainRequest, capacity },
+        creator,
+      ),
       {
         status: "invalid-input",
         message: "capacity must be a positive integer.",

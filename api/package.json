@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/lib/pagination.test.ts src/modules/users/user.service.test.ts src/modules/train/train.service.test.ts src/modules/booking/booking.service.test.ts src/modules/booking/ticket.service.test.ts src/modules/booking/ticket.pdf.test.ts",
+    "test": "tsx --test src/lib/booking-date.test.ts src/lib/pagination.test.ts src/modules/users/user.service.test.ts src/modules/train/train.service.test.ts src/modules/booking/booking.service.test.ts src/modules/booking/booking-capacity.test.ts src/modules/booking/ticket.service.test.ts src/modules/booking/ticket.pdf.test.ts src/modules/availability/coach-inventory.service.test.ts src/modules/payment/payment.service.test.ts src/modules/payment/payment.controller.test.ts",
     "migrate:train-search-status": "tsx src/scripts/backfill-train-search-status.ts"
   },
   "keywords": [],

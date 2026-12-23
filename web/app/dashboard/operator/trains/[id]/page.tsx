@@ -6,6 +6,7 @@ import { useParams } from "next/navigation"
 import {
   Banknote,
   CalendarClock,
+  CalendarDays,
   Clock3,
   LoaderCircle,
   MapPin,
@@ -191,6 +192,13 @@ export default function TrainDetailsPage() {
               Back to My Trains
             </Link>
             <Link
+              href={`/dashboard/operator/trains/${encodeURIComponent(train.id)}/inventory`}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#35C77A]/50 bg-[#35C77A]/10 px-4 text-sm font-semibold text-[#8AE5B1] transition-colors hover:bg-[#35C77A]/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35C77A]"
+            >
+              <CalendarDays aria-hidden="true" size={16} />
+              Manage Inventory
+            </Link>
+            <Link
               href={`/dashboard/operator/trains/${encodeURIComponent(train.id)}/edit`}
               className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#35C77A] px-4 text-sm font-semibold text-[#0B1730] transition-colors hover:bg-[#58D88F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#35C77A]"
             >
@@ -319,6 +327,14 @@ export default function TrainDetailsPage() {
           >
             <dl>
               <DetailRow
+                label="Total coaches"
+                value={
+                  train.coaches && train.coaches.length > 0
+                    ? String(train.coaches.length)
+                    : "Not configured (legacy train)"
+                }
+              />
+              <DetailRow
                 label="Total capacity"
                 value={
                   Number.isFinite(train.capacity) ? String(train.capacity) : "—"
@@ -341,6 +357,46 @@ export default function TrainDetailsPage() {
                 }
               />
             </dl>
+
+            {train.coaches && train.coaches.length > 0 ? (
+              <div className="mt-5 overflow-x-auto rounded-lg border border-[#344563]">
+                <table className="w-full min-w-[16rem] text-left text-sm">
+                  <thead className="bg-[#0F1B33] text-xs uppercase tracking-wide text-[#A9B7CF]">
+                    <tr>
+                      <th scope="col" className="px-4 py-2.5 font-medium">
+                        Coach
+                      </th>
+                      <th
+                        scope="col"
+                        className="px-4 py-2.5 text-right font-medium"
+                      >
+                        Seat Capacity
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {train.coaches.map((coach, index) => (
+                      <tr
+                        key={`${index}-${coach.label}`}
+                        className="border-t border-[#344563] text-[#EEF3FC]"
+                      >
+                        <td className="px-4 py-2.5 font-medium">
+                          {coach.label}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          {coach.seatCapacity}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="mt-4 rounded-lg border border-[#526582]/60 bg-[#0F1B33] p-3 text-xs leading-5 text-[#A9B7CF]">
+                This legacy train has no coach configuration. Total capacity is
+                used from the train record; edit the train to add coaches.
+              </p>
+            )}
           </DetailCard>
         </div>
       </div>

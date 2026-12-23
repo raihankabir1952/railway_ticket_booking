@@ -9,6 +9,7 @@ import stationService from "../station/station.service.ts";
 import {
   trainCollection,
   type Train,
+  type TrainCoach,
   type TrainOffDay,
 } from "./train.model.ts";
 
@@ -56,6 +57,7 @@ type EditableTrainFields = Pick<
   | "destination"
   | "departureTime"
   | "arrivalTime"
+  | "coaches"
   | "capacity"
   | "fare"
   | "offDays"
@@ -71,6 +73,7 @@ interface CreateTrainInput {
   destination: string;
   departureTime: string;
   arrivalTime: string;
+  coaches: TrainCoach[];
   capacity: number;
   fare: {
     amountMinor: number;
@@ -168,6 +171,7 @@ const createTrainFields = new Set([
   "destination",
   "departureTime",
   "arrivalTime",
+  "coaches",
   "capacity",
   "fare",
   "offDays",
@@ -180,6 +184,7 @@ const editableTrainFields = new Set([
   "destination",
   "departureTime",
   "arrivalTime",
+  "coaches",
   "capacity",
   "fare",
   "offDays",
@@ -202,6 +207,90 @@ function nonEmptyString(value: unknown): string | null {
 
   const trimmedValue = value.trim();
   return trimmedValue.length > 0 ? trimmedValue : null;
+}
+
+type CoachValidationResult =
+  | { status: "valid"; value: TrainCoach[]; totalCapacity: number }
+  | { status: "invalid-input"; message: string };
+
+function validateCoaches(value: unknown): CoachValidationResult {
+  if (!Array.isArray(value)) {
+    return {
+      status: "invalid-input",
+      message: "coaches must be an array.",
+    };
+  }
+
+  if (value.length === 0) {
+    return {
+      status: "invalid-input",
+      message: "At least one coach is required.",
+    };
+  }
+
+  const coaches: TrainCoach[] = [];
+  const seenLabels = new Set<string>();
+  let totalCapacity = 0;
+
+  for (const entry of value) {
+    if (!isRecord(entry)) {
+      return {
+        status: "invalid-input",
+        message: "Each coach must be an object with label and seatCapacity.",
+      };
+    }
+
+    const unexpectedField = Object.keys(entry).find(
+      (field) => field !== "label" && field !== "seatCapacity",
+    );
+
+    if (unexpectedField) {
+      return {
+        status: "invalid-input",
+        message: `Coach field '${unexpectedField}' is not allowed.`,
+      };
+    }
+
+    const label = nonEmptyString(entry.label);
+    if (label === null) {
+      return {
+        status: "invalid-input",
+        message: "Each coach label is required and must be a non-empty string.",
+      };
+    }
+
+    if (
+      typeof entry.seatCapacity !== "number" ||
+      !Number.isSafeInteger(entry.seatCapacity) ||
+      entry.seatCapacity <= 0
+    ) {
+      return {
+        status: "invalid-input",
+        message: "Each coach seatCapacity must be a positive integer.",
+      };
+    }
+
+    const normalizedLabel = label.toLocaleUpperCase();
+    if (seenLabels.has(normalizedLabel)) {
+      return {
+        status: "invalid-input",
+        message: "Coach labels must be unique within a train.",
+      };
+    }
+    seenLabels.add(normalizedLabel);
+
+    totalCapacity += entry.seatCapacity;
+    if (!Number.isSafeInteger(totalCapacity)) {
+      return {
+        status: "invalid-input",
+        message: "Total coach seat capacity is too large.",
+      };
+    }
+
+    coaches.push({ label, seatCapacity: entry.seatCapacity });
+  }
+
+  return { status: "valid", value: coaches, totalCapacity };
 }
 
 function validateTrainUpdateInput(
@@ -311,6 +400,18 @@ function validateTrainUpdateInput(
     updates.offDays = body.offDays;
   }
 
+  let coachesTotalCapacity: number | null = null;
+
+  if ("coaches" in body) {
+    const coachesValidation = validateCoaches(body.coaches);
+    if (coachesValidation.status !== "valid") {
+      return coachesValidation;
+    }
+
+    updates.coaches = coachesValidation.value;
+    coachesTotalCapacity = coachesValidation.totalCapacity;
+  }
+
   if ("capacity" in body) {
     if (
       typeof body.capacity !== "number" ||
@@ -323,7 +424,24 @@ function validateTrainUpdateInput(
       };
     }
 
-    updates.capacity = body.capacity;
+    if (
+      coachesTotalCapacity !== null &&
+      body.capacity !== coachesTotalCapacity
+    ) {
+      return {
+        status: "invalid-input",
+        message:
+          "capacity must match the total seat capacity of the coaches.",
+      };
+    }
+
+    if (coachesTotalCapacity === null) {
+      updates.capacity = body.capacity;
+    }
+  }
+
+  if (coachesTotalCapacity !== null) {
+    updates.capacity = coachesTotalCapacity;
   }
 
   if ("fare" in body) {
@@ -490,15 +608,30 @@ function validateCreateTrainInput(body: unknown): ValidationResult {
     offDays = body.offDays;
   }
 
-  if (
-    typeof body.capacity !== "number" ||
-    !Number.isSafeInteger(body.capacity) ||
-    body.capacity <= 0
-  ) {
-    return {
-      status: "invalid-input",
-      message: "capacity must be a positive integer.",
-    };
+  const coachesValidation = validateCoaches(body.coaches);
+  if (coachesValidation.status !== "valid") {
+    return coachesValidation;
+  }
+
+  if ("capacity" in body) {
+    if (
+      typeof body.capacity !== "number" ||
+      !Number.isSafeInteger(body.capacity) ||
+      body.capacity <= 0
+    ) {
+      return {
+        status: "invalid-input",
+        message: "capacity must be a positive integer.",
+      };
+    }
+
+    if (body.capacity !== coachesValidation.totalCapacity) {
+      return {
+        status: "invalid-input",
+        message:
+          "capacity must match the total seat capacity of the coaches.",
+      };
+    }
   }
 
   if (!isRecord(body.fare)) {
@@ -546,7 +679,8 @@ function validateCreateTrainInput(body: unknown): ValidationResult {
       destination,
       departureTime,
       arrivalTime,
-      capacity: body.capacity,
+      coaches: coachesValidation.value,
+      capacity: coachesValidation.totalCapacity,
       fare: {
         amountMinor: body.fare.amountMinor,
         currency: "BDT",
@@ -1129,6 +1263,20 @@ const updateTrain = async (
   }
 
   const updates = validation.value;
+
+  // Legacy trains without coaches may still update capacity directly. Once a
+  // train has coach configuration, capacity is derived from the coaches.
+  if (
+    updates.coaches === undefined &&
+    updates.capacity !== undefined &&
+    (existingTrain.coaches?.length ?? 0) > 0
+  ) {
+    return {
+      status: "invalid-input",
+      message:
+        "capacity cannot be changed directly when coaches are configured. Update the coaches instead.",
+    };
+  }
 
   if (updates.number !== undefined && updates.number !== existingTrain.number) {
     const trainWithNumber = await trainCollection.findOne({

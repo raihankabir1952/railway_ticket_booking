@@ -223,6 +223,7 @@ test("returns ticket data for an owned, confirmed and paid booking", async (t) =
     departureTime: "07:15",
     arrivalTime: "13:30",
     quantity: 2,
+    coachLabel: null,
     passengerName: "Ayesha Rahman",
     passengerEmail: "ayesha@example.com",
     totalFareMinor: 25000,
@@ -230,6 +231,20 @@ test("returns ticket data for an owned, confirmed and paid booking", async (t) =
     paymentStatus: "SUCCEEDED",
     transactionReference: "RAIL123456789",
   });
+});
+
+test("includes coach attribution for bookings that selected a coach", async (t) => {
+  setupMocks(t, {
+    booking: makeBooking({ coachKey: "A", coachLabel: "A" }),
+  });
+
+  const result = await ticketService.getBookingTicket(bookingId, passengerId);
+
+  assert.equal(result.status, "success");
+
+  if (result.status !== "success") return;
+
+  assert.equal(result.ticket.coachLabel, "A");
 });
 
 test("falls back to train-level times when the train has no route", async (t) => {
@@ -279,6 +294,7 @@ test("rejects pending, cancelled and expired bookings", async (t) => {
 
   for (const status of [
     "PENDING_PAYMENT",
+    "PAID_UNCONFIRMED",
     "CANCELLED",
     "EXPIRED",
   ] satisfies BookingStatus[]) {

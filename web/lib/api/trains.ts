@@ -2,6 +2,7 @@ import type {
   PublicTrainDetails,
   PublicTrainSummary,
   Train,
+  TrainCoach,
   TrainDetails,
   TrainRoutePoint,
   TrainSearchResult,
@@ -19,6 +20,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
 }
 
+function isTrainCoach(value: unknown): value is TrainCoach {
+  return (
+    isRecord(value) &&
+    typeof value.label === "string" &&
+    typeof value.seatCapacity === "number"
+  )
+}
+
+function hasValidCoaches(value: Record<string, unknown>): boolean {
+  return (
+    value.coaches === undefined ||
+    (Array.isArray(value.coaches) && value.coaches.every(isTrainCoach))
+  )
+}
+
 function isTrain(value: unknown): value is Train {
 
   return (
@@ -33,6 +49,7 @@ function isTrain(value: unknown): value is Train {
     isRecord(value.fare) &&
     typeof value.fare.amountMinor === "number" &&
     value.fare.currency === "BDT" &&
+    hasValidCoaches(value) &&
     typeof value.capacity === "number" &&
     typeof value.status === "string" &&
     (value.status === "ACTIVE" || value.status === "INACTIVE") &&
@@ -65,6 +82,7 @@ function isTrainDetails(value: unknown): value is TrainDetails {
     isRecord(value.fare) &&
     typeof value.fare.amountMinor === "number" &&
     value.fare.currency === "BDT" &&
+    hasValidCoaches(value) &&
     typeof value.capacity === "number" &&
     (value.timezone === undefined || typeof value.timezone === "string") &&
     (value.confirmedCount === undefined ||
@@ -276,6 +294,7 @@ function isPublicTrainSummary(value: unknown): value is PublicTrainSummary {
     isRecord(value.fare) &&
     typeof value.fare.amountMinor === "number" &&
     value.fare.currency === "BDT" &&
+    hasValidCoaches(value) &&
     typeof value.capacity === "number" &&
     typeof value.remainingSeats === "number" &&
     value.status === "ACTIVE" &&

@@ -13,7 +13,11 @@ import {
 } from "lucide-react"
 
 import { getTrainSearchStations } from "@/lib/api/stations"
-import { getDhakaToday } from "@/lib/dates"
+import {
+  getBookingDateError,
+  getDhakaBookingWindow,
+  getDhakaToday,
+} from "@/lib/dates"
 import TrainSearchResults from "@/components/trains/search/TrainSearchResults"
 
 import type { TrainSearchStation } from "@/types/station"
@@ -25,11 +29,19 @@ export default function PassengerSearchTrainsPage() {
   const [stations, setStations] = useState<TrainSearchStation[]>([])
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")
-  const [date, setDate] = useState(getDhakaToday())
+  const [date, setDate] = useState(() => getDhakaToday())
+  const [bookingWindow, setBookingWindow] = useState(() =>
+    getDhakaBookingWindow(),
+  )
+  const { today, maxDate } = bookingWindow
 
   const [loadingStations, setLoadingStations] = useState(true)
   const [searchSubmitted, setSearchSubmitted] = useState(false)
   const [error, setError] = useState("")
+
+  const refreshBookingWindow = () => {
+    setBookingWindow(getDhakaBookingWindow())
+  }
 
   useEffect(() => {
     let active = true
@@ -87,8 +99,10 @@ export default function PassengerSearchTrainsPage() {
       return
     }
 
-    if (date < getDhakaToday()) {
-      setError("Journey date cannot be in the past.")
+    const dateError = getBookingDateError(date)
+    if (dateError) {
+      refreshBookingWindow()
+      setError(dateError)
       return
     }
 
@@ -235,10 +249,13 @@ export default function PassengerSearchTrainsPage() {
                 <input
                   id="journeyDate"
                   type="date"
-                  min={getDhakaToday()}
+                  min={today}
+                  max={maxDate}
                   value={date}
+                  onFocus={refreshBookingWindow}
                   onChange={(event) => {
                     setDate(event.target.value)
+                    refreshBookingWindow()
                     setSearchSubmitted(false)
                   }}
                   className={`${selectClass} cursor-pointer`}

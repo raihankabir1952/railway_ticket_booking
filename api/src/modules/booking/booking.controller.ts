@@ -13,6 +13,7 @@ import type { BookingStatus } from "./booking.model.ts";
 const BOOKING_STATUSES: readonly BookingStatus[] = [
     "PENDING_PAYMENT",
     "CONFIRMED",
+    "PAID_UNCONFIRMED",
     "CANCELLED",
     "EXPIRED",
 ];
@@ -58,6 +59,7 @@ const createBooking = async (req: Request, res: Response) => {
             toStation: req.body.toStation,
             journeyDate: req.body.journeyDate,
             quantity: req.body.quantity,
+            coachKey: req.body.coachKey,
         });
 
         switch (result.status) {
@@ -85,6 +87,12 @@ const createBooking = async (req: Request, res: Response) => {
             case "invalid-route":
                 return res.status(400).send({
                     message: "Invalid train route or station selection.",
+                });
+
+            case "invalid-coach":
+                return res.status(400).send({
+                    message:
+                        "Selected coach is not available for this train.",
                 });
 
             case "not-enough-seats":
@@ -189,7 +197,7 @@ const getOperatorBookings = async (
       !BOOKING_STATUSES.includes(status as BookingStatus)
     ) {
       return res.status(400).send({
-        message: "status must be one of: PENDING_PAYMENT, CONFIRMED, CANCELLED, EXPIRED.",
+        message: "status must be one of: PENDING_PAYMENT, CONFIRMED, PAID_UNCONFIRMED, CANCELLED, EXPIRED.",
       });
     }
 
@@ -260,7 +268,7 @@ const getMyBookings = async (req: Request, res: Response) => {
       !BOOKING_STATUSES.includes(status as BookingStatus)
     ) {
       return res.status(400).send({
-        message: "status must be one of: PENDING_PAYMENT, CONFIRMED, CANCELLED, EXPIRED.",
+        message: "status must be one of: PENDING_PAYMENT, CONFIRMED, PAID_UNCONFIRMED, CANCELLED, EXPIRED.",
       });
     }
 

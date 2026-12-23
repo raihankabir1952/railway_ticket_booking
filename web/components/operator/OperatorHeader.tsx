@@ -26,9 +26,12 @@ export default function OperatorHeader({
 }: OperatorHeaderProps) {
   const pathname = usePathname()
   const title =
-    pageTitles.find(
-      ({ href }) => pathname === href || pathname.startsWith(`${href}/`)
-    )?.title ?? "Dashboard"
+    pathname.startsWith("/dashboard/operator/trains/") &&
+    pathname.endsWith("/inventory")
+      ? "Coach Inventory"
+      : (pageTitles.find(
+          ({ href }) => pathname === href || pathname.startsWith(`${href}/`)
+        )?.title ?? "Dashboard")
   const isTrainManagementPage = pathname.startsWith(
     "/dashboard/operator/trains"
   )

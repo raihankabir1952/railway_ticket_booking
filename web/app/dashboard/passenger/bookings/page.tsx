@@ -37,6 +37,7 @@ function StatusBadge({ status }: { status: string }) {
     SUCCEEDED: "bg-green-50 text-green-700",
     PENDING_PAYMENT: "bg-amber-50 text-amber-700",
     PENDING: "bg-amber-50 text-amber-700",
+    PAID_UNCONFIRMED: "bg-amber-50 text-amber-700",
     CANCELLED: "bg-gray-100 text-gray-600",
     FAILED: "bg-red-50 text-red-600",
     EXPIRED: "bg-red-50 text-red-600",
@@ -132,7 +133,7 @@ export default function PassengerBookingsPage() {
           </h2>
 
           <p className="mt-2 text-sm text-gray-500">
-            You haven't booked any train tickets yet.
+            You haven&apos;t booked any train tickets yet.
           </p>
 
           <Link
@@ -168,7 +169,13 @@ export default function PassengerBookingsPage() {
                 <StatusBadge status={booking.bookingStatus} />
               </div>
 
-              <div className="grid gap-5 py-5 sm:grid-cols-3">
+              {booking.notice && (
+                <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold leading-6 text-amber-800">
+                  {booking.notice}
+                </div>
+              )}
+
+              <div className="grid gap-5 py-5 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                   <p className="mb-2 text-xs text-gray-500">Journey</p>
                   <div className="flex items-center gap-2 text-sm font-medium text-[#142B45]">
@@ -192,6 +199,15 @@ export default function PassengerBookingsPage() {
                   <p className="mb-2 text-xs text-gray-500">Tickets</p>
                   <p className="text-sm font-medium text-[#142B45]">
                     {booking.quantity} ticket(s)
+                  </p>
+                </div>
+
+                <div>
+                  <p className="mb-2 text-xs text-gray-500">Coach</p>
+                  <p className="text-sm font-medium text-[#142B45]">
+                    {booking.coachLabel
+                      ? `Coach ${booking.coachLabel}`
+                      : "Not specified"}
                   </p>
                 </div>
               </div>
