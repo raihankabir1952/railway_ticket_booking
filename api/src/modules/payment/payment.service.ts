@@ -1,4 +1,4 @@
-
+/// <reference path="../../types/sslcommerz-lts.d.ts" />
 import { ObjectId, Long } from "mongodb";
 import { randomBytes } from "node:crypto";
 import SSLCommerzPayment from "sslcommerz-lts";
