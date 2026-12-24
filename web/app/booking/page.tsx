@@ -1,7 +1,7 @@
 
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { Suspense, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import {
   CalendarDays,
@@ -58,7 +58,7 @@ function formatFare(amountMinor: number): string {
   }).format(amountMinor / 100)
 }
 
-export default function BookingPage() {
+function BookingContent() {
   const searchParams = useSearchParams()
 
   const trainId = searchParams.get("trainId") || ""
@@ -79,6 +79,7 @@ export default function BookingPage() {
   const [isProcessing, setIsProcessing] = useState(false)
   const lastAvailabilityQueryRef = useRef("")
   const isFirstSelectionRenderRef = useRef(true)
+
   const selectedCoachKey =
     coachSelection?.queryKey === availabilityQueryKey
       ? coachSelection.coachKey
@@ -323,6 +324,7 @@ export default function BookingPage() {
   const hasCoachOptions = coaches.length > 0
   const selectedCoach = findCoachByKey(coaches, selectedCoachKey)
   const selectedCoachSelectable = isCoachSelectable(selectedCoach, quantity)
+
   const maxSelectableQuantity = getSelectableCoachLimit(
     coaches,
     selectedCoachKey,
@@ -973,5 +975,19 @@ export default function BookingPage() {
         </div>
       </div>
     </main>
+  )
+}
+
+export default function BookingPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#F4F7FA] text-[#52677A]">
+          Loading booking page...
+        </div>
+      }
+    >
+      <BookingContent />
+    </Suspense>
   )
 }
