@@ -28,6 +28,15 @@ export const auth = betterAuth({
       secure: true,
       httpOnly: true,
     },
+    cookies: {
+      session_token: {
+        attributes: {
+          sameSite: "none",
+          secure: true,
+          httpOnly: true,
+        },
+      },
+    },
   },
 
   emailAndPassword: {
