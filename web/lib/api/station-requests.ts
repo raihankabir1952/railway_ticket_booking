@@ -6,9 +6,10 @@ import type {
 import type { Paginated } from "@/types/pagination";
 import { pageParams, toPaginated } from "@/lib/api/pagination";
 
-const apiBaseUrl = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
-).replace(/\/+$/, "");
+const apiBaseUrl =
+  typeof window === "undefined"
+    ? (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "")
+    : "";
 
 const endpoint = `${apiBaseUrl}/api/v1/station-requests`;
 

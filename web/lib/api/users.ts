@@ -2,9 +2,11 @@ import type { Profile, ProfileUpdateInput, User, UserRole } from "@/types/user"
 import type { Paginated } from "@/types/pagination"
 import { pageParams, toPaginated } from "@/lib/api/pagination"
 
-const apiBaseUrl = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
-).replace(/\/+$/, "")
+const apiBaseUrl =
+  typeof window === "undefined"
+    ? (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "")
+    : "";
+
 const usersEndpoint = `${apiBaseUrl}/api/v1/users`
 
 function isRecord(value: unknown): value is Record<string, unknown> {

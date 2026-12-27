@@ -2,9 +2,10 @@
 import type { Paginated } from "@/types/pagination";
 import { DEFAULT_PAGE_LIMIT, toPaginated } from "@/lib/api/pagination";
 
-const apiBaseUrl = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
-).replace(/\/+$/, "");
+const apiBaseUrl =
+  typeof window === "undefined"
+    ? (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "")
+    : "";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;

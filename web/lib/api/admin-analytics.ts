@@ -1,8 +1,9 @@
+const apiBaseUrl =
+  typeof window === "undefined"
+    ? (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "")
+    : "";
 
-const apiBaseUrl = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
-).replace(/\/+$/, "");
-
+    
 export interface AdminDashboardSummary {
   totalUsers: number;
   totalPassengers: number;

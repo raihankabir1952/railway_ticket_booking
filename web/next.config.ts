@@ -7,12 +7,18 @@
 //deploy for phone
 import type { NextConfig } from "next"
 
+const backend = process.env.BACKEND_URL || "http://localhost:5000"
+
 const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
         source: "/api/auth/:path*",
-        destination: `${process.env.BACKEND_URL || "http://localhost:5000"}/api/auth/:path*`,
+        destination: `${backend}/api/auth/:path*`,
+      },
+      {
+        source: "/api/v1/:path*",
+        destination: `${backend}/api/v1/:path*`,
       },
     ]
   },
