@@ -24,6 +24,38 @@
 </p>
 
 ---
+---
+
+## 📸 Project Screenshots
+
+### 🏠 Homepage
+![Homepage](./web/screenshots/homepage.png)
+
+### 🚆 Train Search
+![Train Search](./web/screenshots/train-search.png)
+
+### 💺 Seat Selection
+![Seat Selection](./web/screenshots/seat-selection.png)
+
+### 👤 Passenger Dashboard
+![Passenger Dashboard](./web/screenshots/passenger-dashboard.png)
+
+### 🙋🏽‍♂️ Operator Dashboard
+![Operator Dashboard](./web/screenshots/operator-dashboard.png)
+
+### ⚙️ Admin Dashboard
+![Admin Dashboard](./web/screenshots/admin-dashboard.png)
+
+### 💳 Payment
+![Payment](./web/screenshots/payment.png)
+
+### 📰 My Tickets
+![My Tickets](./web/screenshots/my-ticket.png)
+
+### 🚆 All Train
+![All Train](./web/screenshots/all_train.png)
+
+---
 
 ## 📌 Project Overview
 
