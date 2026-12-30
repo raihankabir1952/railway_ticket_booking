@@ -52,25 +52,38 @@ export default function HeroSection() {
       aria-labelledby="hero-heading"
       className="relative isolate flex min-h-[720px] items-center overflow-hidden bg-[#142B45] sm:min-h-[740px]"
     >
+      {/* Train Background Image */}
       <motion.div
         aria-hidden="true"
         className="absolute inset-0 bg-cover"
         initial={{ scale: 1 }}
-        animate={{ scale: shouldReduceMotion ? 1 : 1.07 }}
+        animate={{ scale: shouldReduceMotion ? 1 : 1.05 }}
         transition={{ duration: 30, ease: "linear" }}
         style={{
-          backgroundImage:
-            "linear-gradient(90deg, rgba(10, 25, 40, 0.86) 0%, rgba(10, 25, 40, 0.68) 48%, rgba(10, 25, 40, 0.3) 100%), linear-gradient(0deg, rgba(7, 18, 30, 0.72) 0%, rgba(7, 18, 30, 0) 62%), url('/images/hero-train.jpg')",
+          backgroundImage: "url('/images/hero-train1.jpg')",
           backgroundPosition: "center 56%",
         }}
       />
-      <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
+
+      {/* Light Overlay */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-gradient-to-r from-[#081D30]/45 via-[#081D30]/20 to-transparent"
+      />
+
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-gradient-to-t from-[#081D30]/40 via-transparent to-transparent"
+      />
+
+      <div className="relative z-10 mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
+        {/* Hero Content */}
         <div className="max-w-3xl">
           <motion.div
             variants={createRevealVariants(0, -10)}
             initial={shouldReduceMotion ? false : "hidden"}
             animate="visible"
-            className="mb-6 inline-flex items-center gap-2.5 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-[0.7rem] font-semibold tracking-[0.14em] text-white shadow-sm backdrop-blur-md"
+            className="mb-5 inline-flex items-center gap-2.5 rounded-full border border-white/25 bg-transparent px-4 py-2 text-[0.7rem] font-semibold tracking-[0.14em] text-white"
           >
             <span className="size-2 rounded-full bg-[#35C77A] shadow-[0_0_0_4px_rgba(53,199,122,0.2)]" />
             SMART RAILWAY BOOKING
@@ -78,7 +91,7 @@ export default function HeroSection() {
 
           <h1
             id="hero-heading"
-            className="max-w-3xl text-[2.65rem] leading-[1.04] font-semibold tracking-[-0.055em] text-white sm:text-6xl lg:text-7xl"
+            className="max-w-3xl text-[2.65rem] leading-[1.04] font-semibold tracking-[-0.055em] text-white drop-shadow-lg sm:text-6xl lg:text-7xl"
           >
             <motion.span
               variants={firstHeadingLineVariants}
@@ -88,7 +101,9 @@ export default function HeroSection() {
             >
               Your Journey,
             </motion.span>
+
             <br className="hidden sm:block" />{" "}
+
             <motion.span
               variants={secondHeadingLineVariants}
               initial={shouldReduceMotion ? false : "hidden"}
@@ -98,21 +113,23 @@ export default function HeroSection() {
               Your Destination
             </motion.span>
           </h1>
+
           <motion.p
             variants={createRevealVariants(0.24)}
             initial={shouldReduceMotion ? false : "hidden"}
             animate="visible"
-            className="mt-5 max-w-xl text-base leading-relaxed text-white/85 sm:text-lg"
+            className="mt-4 max-w-xl text-base leading-relaxed text-white drop-shadow-md sm:text-lg"
           >
             Book your train tickets easily and enjoy a comfortable journey.
           </motion.p>
         </div>
 
+        {/* Transparent Search Form */}
         <motion.div
           variants={createRevealVariants(0.38)}
           initial={shouldReduceMotion ? false : "hidden"}
           animate="visible"
-          className="mt-10 max-w-6xl sm:mt-12"
+          className="mt-6 max-w-6xl sm:mt-8"
         >
           <SearchForm />
         </motion.div>

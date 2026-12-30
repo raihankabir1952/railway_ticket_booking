@@ -7,6 +7,7 @@ import { userRouter } from "../modules/users/user.routes.ts";
 import { bookingRoutes } from "../modules/booking/booking.routes.ts";
 import { stationRequestRouter } from "../modules/station-request/station-request.routes.ts";
 import aiModule from "../modules/ai/ai.module.ts";
+import statisticsRouter from "../modules/statistics/statistics.routes.ts";
 
 const router = Router();
 
@@ -19,5 +20,6 @@ router.use('/bookings', bookingRoutes)
 router.use("/station-requests", stationRequestRouter);
 //ai
 router.use("/ai", aiModule);
+router.use("/statistics", statisticsRouter);
 
 export default router;
