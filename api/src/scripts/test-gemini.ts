@@ -1,12 +1,12 @@
 
 import "dotenv/config";
-import { gemini } from "../config/gemini.ts";
+import { getGeminiClient } from "../config/gemini.ts";
 
 const testGemini = async () => {
   try {
     console.log("Sending request to Gemini...");
 
-    const response = await gemini.models.generateContent({
+    const response = await getGeminiClient().models.generateContent({
       model: "gemini-3.5-flash-lite",
       contents: "Reply with exactly: Gemini connection successful.",
     });

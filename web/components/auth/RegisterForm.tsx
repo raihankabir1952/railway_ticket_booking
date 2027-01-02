@@ -5,6 +5,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { useState, type FormEvent } from "react"
 import { authClient } from "@/lib/auth-client"
+import { clearAuthToken } from "@/lib/api/auth-fetch"
 import { getReturnToFromCurrentLocation } from "@/lib/return-to"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
@@ -56,6 +57,7 @@ const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
       return;
     }
 
+    clearAuthToken();
     toast.success("Registration successful!");
     
     router.push(getReturnToFromCurrentLocation() ?? "/");

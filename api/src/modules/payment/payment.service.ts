@@ -3,6 +3,7 @@ import { ObjectId, Long } from "mongodb";
 import { randomBytes } from "node:crypto";
 import SSLCommerzPayment from "sslcommerz-lts";
 import { client } from "../../config/db.ts"
+import { isSslCommerzLive, requireEnvUrl } from "../../config/env.ts"
 import { trainCollection } from "../train/train.model.ts";
 import { userCollection } from "../users/user.model.ts"
 
@@ -12,6 +13,10 @@ import {
   type Payment,
 } from "./payment.model.ts";
 import { PAID_UNCONFIRMED_NOTICE } from "./payment.constants.ts";
+import {
+  verifySslCommerzNotification,
+  type VerifiedSslCommerzNotification,
+} from "./payment.provider.ts";
 
 interface StartPaymentInput {
   bookingId: string;
@@ -25,6 +30,28 @@ interface StartPaymentInput {
     city?: string;
   };
 }
+
+const loadPaymentCustomer = async (passengerId: string) => {
+  if (!ObjectId.isValid(passengerId)) {
+    return null;
+  }
+
+  const user = await userCollection.findOne({
+    _id: new ObjectId(passengerId),
+  });
+
+  if (!user) {
+    return null;
+  }
+
+  return {
+    name: user.name,
+    email: user.email,
+    phoneNumber: user.phoneNumber ?? "",
+    address: user.address,
+    city: user.city,
+  };
+};
 
 const startPayment = async (input: StartPaymentInput) => {
   const { bookingId, passengerId, customer } = input;
@@ -118,20 +145,12 @@ const startPayment = async (input: StartPaymentInput) => {
   await paymentsCollection.insertOne(payment);
 
   try {
-    // Diagnostic log
-    console.log("SSLCommerz environment check:", {
-      hasStoreId: Boolean(process.env.SSLCOMMERZ_STORE_ID),
-      storeIdLength: process.env.SSLCOMMERZ_STORE_ID?.length,
-      hasStorePassword: Boolean(process.env.SSLCOMMERZ_STORE_PASSWORD),
-      passwordLength: process.env.SSLCOMMERZ_STORE_PASSWORD?.length,
-      isLive: process.env.SSLCOMMERZ_STORE_IS_LIVE,
-    });
-
     // 10. Initialize SSLCommerz
+    const apiBaseUrl = requireEnvUrl("API_BASE_URL");
     const sslcz = new SSLCommerzPayment(
-      process.env.SSLCOMMERZ_STORE_ID!,
-      process.env.SSLCOMMERZ_STORE_PASSWORD!,
-      process.env.SSLCOMMERZ_STORE_IS_LIVE === "true",
+      process.env.SSLCOMMERZ_STORE_ID ?? "",
+      process.env.SSLCOMMERZ_STORE_PASSWORD ?? "",
+      isSslCommerzLive(),
     );
 
     const apiResponse = await sslcz.init({
@@ -139,10 +158,10 @@ const startPayment = async (input: StartPaymentInput) => {
       currency: "BDT",
       tran_id: transactionId,
 
-      success_url: `${process.env.API_BASE_URL}/api/v1/payments/success`,
-      fail_url: `${process.env.API_BASE_URL}/api/v1/payments/fail`,
-      cancel_url: `${process.env.API_BASE_URL}/api/v1/payments/cancel`,
-      ipn_url: `${process.env.API_BASE_URL}/api/v1/payments/ipn`,
+      success_url: `${apiBaseUrl}/api/v1/payments/success`,
+      fail_url: `${apiBaseUrl}/api/v1/payments/fail`,
+      cancel_url: `${apiBaseUrl}/api/v1/payments/cancel`,
+      ipn_url: `${apiBaseUrl}/api/v1/payments/ipn`,
 
       shipping_method: "NO",
       product_name: "Railway Ticket",
@@ -162,9 +181,6 @@ const startPayment = async (input: StartPaymentInput) => {
         cus_city: customer.city,
       }),
     });
-    console.log("SSLCommerz raw response:");
-    console.dir(apiResponse, { depth: 5 });
-
     console.log("SSLCommerz init response:", {
       status: apiResponse.status,
       hasSessionKey: Boolean(apiResponse.sessionkey),
@@ -352,14 +368,16 @@ const getMyPayments = async (
 interface VerifyPaymentInput {
   valId: string;
   transactionId: string;
+  amountMinor?: number;
+  currency?: string;
 }
 
 interface FailPaymentInput {
-  transactionId: string;
+  payload: unknown;
 }
 
 interface CancelPaymentInput {
-  transactionId: string;
+  payload: unknown;
 }
 
 type VerifiedPaymentOutcome = "CONFIRMED" | "PAID_UNCONFIRMED" | "NO_OP";
@@ -402,6 +420,26 @@ const verifyPayment = async (input: VerifyPaymentInput) => {
     return { status: "payment-not-found" as const };
   }
 
+  // 1b. When called from a verified provider notification, the signed
+  // callback amount and currency must also match the stored payment.
+  if (input.amountMinor !== undefined) {
+    const storedAmountMinor = Number(payment.amount.amountMinor);
+
+    if (
+      !Number.isFinite(input.amountMinor) ||
+      input.amountMinor !== storedAmountMinor
+    ) {
+      return { status: "amount-mismatch" as const };
+    }
+  }
+
+  if (
+    input.currency !== undefined &&
+    input.currency !== payment.amount.currency
+  ) {
+    return { status: "currency-mismatch" as const };
+  }
+
   // 2. Duplicate callbacks for an already successful payment are no-ops.
   // The stored provider validation reference proves the transaction was
   // verified; reject a replay that does not match it instead of trusting an
@@ -431,9 +469,9 @@ const verifyPayment = async (input: VerifyPaymentInput) => {
 
   // 3. Validate transaction with SSLCommerz
   const sslcz = new SSLCommerzPayment(
-    process.env.SSLCOMMERZ_STORE_ID!,
-    process.env.SSLCOMMERZ_STORE_PASSWORD!,
-    process.env.SSLCOMMERZ_STORE_IS_LIVE === "true",
+    process.env.SSLCOMMERZ_STORE_ID ?? "",
+    process.env.SSLCOMMERZ_STORE_PASSWORD ?? "",
+    isSslCommerzLive(),
   );
 
   const validation = await sslcz.validate({
@@ -665,59 +703,56 @@ const verifyPayment = async (input: VerifyPaymentInput) => {
   return buildVerifiedResult(payment, txResult.outcome, txResult.duplicate);
 };
 
-//Fail Payment
-const failPayment = async (input: FailPaymentInput) => {
-  const { transactionId } = input;
-
-  // 1. Find payment using transaction ID
-  const payment = await paymentsCollection.findOne({
-    providerTransactionId: transactionId,
-    provider: "SSLCOMMERZ",
+const verifyProviderNotification = (payload: unknown) =>
+  verifySslCommerzNotification(payload, {
+    storeId: process.env.SSLCOMMERZ_STORE_ID ?? "",
+    storePassword: process.env.SSLCOMMERZ_STORE_PASSWORD ?? "",
   });
 
-  if (!payment) {
-    return { status: "payment-not-found" as const };
+const processVerifiedSuccess = async (
+  notification: VerifiedSslCommerzNotification,
+) => {
+  if (
+    notification.status !== "VALID" &&
+    notification.status !== "VALIDATED"
+  ) {
+    return { status: "status-mismatch" as const };
   }
 
-  // 2. Check current payment status
-  if (payment.status !== "PENDING") {
-    return { status: "payment-not-pending" as const };
+  if (
+    !notification.validationId ||
+    notification.amountMinor === null ||
+    !notification.currency
+  ) {
+    return { status: "invalid-payload" as const };
   }
 
-  // 3. Update payment status to FAILED
-  const now = new Date();
-
-  const result = await paymentsCollection.updateOne(
-    {
-      _id: payment._id,
-      status: "PENDING",
-    },
-    {
-      $set: {
-        status: "FAILED",
-        updatedAt: now,
-      },
-    },
-  );
-
-  if (result.modifiedCount !== 1) {
-    return { status: "payment-not-pending" as const };
-  }
-
-  return {
-    status: "failed" as const,
-    paymentId: payment._id,
-    bookingId: payment.bookingId,
-  };
+  return verifyPayment({
+    valId: notification.validationId,
+    transactionId: notification.transactionId,
+    amountMinor: notification.amountMinor,
+    currency: notification.currency,
+  });
 };
 
-// Cancel Payment
-const cancelPayment = async (input: CancelPaymentInput) => {
-  const { transactionId } = input;
+const processSuccessNotification = async (payload: unknown) => {
+  const verification = verifyProviderNotification(payload);
 
-  // 1. Find payment using transaction ID
+  if (verification.status !== "verified") return verification;
+
+  return processVerifiedSuccess(verification.notification);
+};
+
+const transitionPaymentToTerminal = async (
+  notification: VerifiedSslCommerzNotification,
+  targetStatus: "FAILED" | "CANCELLED",
+) => {
+  if (notification.amountMinor === null || !notification.currency) {
+    return { status: "invalid-payload" as const };
+  }
+
   const payment = await paymentsCollection.findOne({
-    providerTransactionId: transactionId,
+    providerTransactionId: notification.transactionId,
     provider: "SSLCOMMERZ",
   });
 
@@ -725,12 +760,22 @@ const cancelPayment = async (input: CancelPaymentInput) => {
     return { status: "payment-not-found" as const };
   }
 
-  // 2. Check current payment status
+  if (
+    notification.amountMinor !== Number(payment.amount.amountMinor)
+  ) {
+    return { status: "amount-mismatch" as const };
+  }
+
+  if (notification.currency !== payment.amount.currency) {
+    return { status: "currency-mismatch" as const };
+  }
+
+  // A successful payment can never be downgraded by a later verified
+  // failure/cancellation callback or IPN.
   if (payment.status !== "PENDING") {
     return { status: "payment-not-pending" as const };
   }
 
-  // 3. Update payment status to CANCELLED
   const now = new Date();
 
   const result = await paymentsCollection.updateOne(
@@ -740,7 +785,7 @@ const cancelPayment = async (input: CancelPaymentInput) => {
     },
     {
       $set: {
-        status: "CANCELLED",
+        status: targetStatus,
         updatedAt: now,
       },
     },
@@ -750,11 +795,92 @@ const cancelPayment = async (input: CancelPaymentInput) => {
     return { status: "payment-not-pending" as const };
   }
 
-  return {
-    status: "cancelled" as const,
-    paymentId: payment._id,
-    bookingId: payment.bookingId,
-  };
+  return targetStatus === "FAILED"
+    ? {
+        status: "failed" as const,
+        paymentId: payment._id,
+        bookingId: payment.bookingId,
+      }
+    : {
+        status: "cancelled" as const,
+        paymentId: payment._id,
+        bookingId: payment.bookingId,
+      };
+};
+
+const processTerminalCallback = async (
+  payload: unknown,
+  expectedStatus: "FAILED" | "CANCELLED",
+) => {
+  const verification = verifyProviderNotification(payload);
+
+  if (verification.status !== "verified") return verification;
+
+  const { notification } = verification;
+
+  if (notification.status !== expectedStatus) {
+    return { status: "status-mismatch" as const };
+  }
+
+  return transitionPaymentToTerminal(notification, expectedStatus);
+};
+
+//Fail Payment
+const failPayment = async (input: FailPaymentInput) =>
+  processTerminalCallback(input.payload, "FAILED");
+
+// Cancel Payment
+const cancelPayment = async (input: CancelPaymentInput) =>
+  processTerminalCallback(input.payload, "CANCELLED");
+
+const processIpnNotification = async (payload: unknown) => {
+  const verification = verifyProviderNotification(payload);
+
+  if (verification.status !== "verified") return verification;
+
+  const { notification } = verification;
+
+  if (
+    notification.status === "VALID" ||
+    notification.status === "VALIDATED"
+  ) {
+    const result = await processVerifiedSuccess(notification);
+
+    if (result.status === "verified") return result;
+
+    switch (result.status) {
+      case "payment-not-found":
+      case "payment-not-pending":
+      case "booking-expired":
+      case "booking-not-pending":
+        return { status: "no-op" as const, duplicate: false };
+      default:
+        return result;
+    }
+  }
+
+  if (
+    notification.status === "FAILED" ||
+    notification.status === "CANCELLED"
+  ) {
+    const result = await transitionPaymentToTerminal(
+      notification,
+      notification.status,
+    );
+
+    switch (result.status) {
+      case "failed":
+      case "cancelled":
+      case "payment-not-found":
+        return { status: "no-op" as const, duplicate: false };
+      case "payment-not-pending":
+        return { status: "no-op" as const, duplicate: true };
+      default:
+        return result;
+    }
+  }
+
+  return { status: "no-op" as const, duplicate: false };
 };
 
 const loadAllPayments = async () => {
@@ -1495,9 +1621,12 @@ const getOperatorTopRevenueTrains = async (operatorId: string) => {
 
 
 export default {
+  loadPaymentCustomer,
   startPayment,
   getMyPayments,
   verifyPayment,
+  processSuccessNotification,
+  processIpnNotification,
   failPayment,
   cancelPayment,
   loadAllPayments,

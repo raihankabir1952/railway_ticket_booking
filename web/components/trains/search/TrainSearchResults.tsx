@@ -195,7 +195,7 @@ export default function TrainSearchResults({
         </section>
 
         <p className="mb-6 max-w-3xl text-sm leading-6 text-[#718096]">
-          These trains match your selected route. Open a train's details to
+          These trains match your selected route. Open a train&apos;s details to
           check live seat availability and continue with booking.
         </p>
 
@@ -340,7 +340,7 @@ export default function TrainSearchResults({
             </h3>
 
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#718096]">
-              We couldn't find any trains for this route. Try another
+              We couldn&apos;t find any trains for this route. Try another
               departure or destination station.
             </p>
 

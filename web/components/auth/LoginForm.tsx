@@ -2,6 +2,7 @@
 "use client"
 import { useRouter } from "next/navigation"
 import { authClient } from "@/lib/auth-client"
+import { clearAuthToken } from "@/lib/api/auth-fetch"
 import { getReturnToFromCurrentLocation } from "@/lib/return-to"
 import { toast } from "sonner"
 import Image from "next/image"
@@ -43,9 +44,10 @@ export default function LoginForm() {
         return
       }
 
+      clearAuthToken()
       toast.success("Login successful!")
       router.push(getReturnToFromCurrentLocation() ?? "/")
-    } catch (error) {
+    } catch {
       toast.error("Something went wrong!")
     } finally {
       setIsLoading(false)
@@ -274,7 +276,7 @@ export default function LoginForm() {
             </form>
 
             <p className="mt-8 text-center text-sm text-slate-500">
-              Don't have an account?{" "}
+              Don&apos;t have an account?{" "}
               <Link
                 href="/register"
                 onClick={(event) => {

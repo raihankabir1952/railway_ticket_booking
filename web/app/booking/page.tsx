@@ -96,21 +96,24 @@ function BookingContent() {
 
   // Load train information
   useEffect(() => {
-    if (!trainId) {
-      toast.error("Train information is missing.")
-      setIsLoading(false)
-      return
-    }
-
     const controller = new AbortController()
 
-    setIsLoading(true)
+    const loadTrain = async () => {
+      if (!trainId) {
+        toast.error("Train information is missing.")
+        setIsLoading(false)
+        return
+      }
 
-    getPublicTrainDetails(trainId, controller.signal)
-      .then((details) => {
+      setIsLoading(true)
+
+      try {
+        const details = await getPublicTrainDetails(
+          trainId,
+          controller.signal,
+        )
         setTrain(details)
-      })
-      .catch((error: unknown) => {
+      } catch (error: unknown) {
         if (error instanceof Error && error.name === "AbortError") {
           return
         }
@@ -127,12 +130,14 @@ function BookingContent() {
               : "Could not load train information.",
           )
         }
-      })
-      .finally(() => {
+      } finally {
         if (!controller.signal.aborted) {
           setIsLoading(false)
         }
-      })
+      }
+    }
+
+    loadTrain()
 
     return () => controller.abort()
   }, [trainId])
@@ -149,43 +154,58 @@ function BookingContent() {
 
   // Load and refresh live seat availability
   useEffect(() => {
-    if (!train || !trainId || !from || !to || !date || bookingDateError) {
-      setAvailability(null)
-      setAvailabilityError("")
-      setIsLoadingAvailability(false)
-      return
-    }
-
+    const controller = new AbortController()
+    const isMissingQuery =
+      !train || !trainId || !from || !to || !date || bookingDateError
     const isNewQuery =
+      !isMissingQuery &&
       lastAvailabilityQueryRef.current !== availabilityQueryKey
 
     if (isNewQuery) {
       lastAvailabilityQueryRef.current = availabilityQueryKey
-      setAvailability(null)
-      setAvailabilityError("")
     }
 
-    const fromIndex = train.route.findIndex(
-      (stop) =>
-        stop.name.trim().toLowerCase() === from.trim().toLowerCase(),
-    )
+    const fromIndex = train
+      ? train.route.findIndex(
+          (stop) =>
+            stop.name.trim().toLowerCase() === from.trim().toLowerCase(),
+        )
+      : -1
 
-    const toIndex = train.route.findIndex(
-      (stop) =>
-        stop.name.trim().toLowerCase() === to.trim().toLowerCase(),
-    )
+    const toIndex = train
+      ? train.route.findIndex(
+          (stop) =>
+            stop.name.trim().toLowerCase() === to.trim().toLowerCase(),
+        )
+      : -1
 
-    if (fromIndex === -1 || toIndex <= fromIndex) {
-      setAvailability(null)
-      setAvailabilityError("Invalid journey route.")
-      setIsLoadingAvailability(false)
-      return
-    }
+    const isInvalidRoute =
+      !isMissingQuery && (fromIndex === -1 || toIndex <= fromIndex)
 
-    const controller = new AbortController()
     let isFirstLoad = isNewQuery
 
+    const clearAvailability = (message = "") => {
+      setAvailability(null)
+      setAvailabilityError(message)
+      setIsLoadingAvailability(false)
+    }
+
     const loadAvailability = async () => {
+      if (isMissingQuery) {
+        clearAvailability()
+        return
+      }
+
+      if (isInvalidRoute) {
+        clearAvailability("Invalid journey route.")
+        return
+      }
+
+      if (isNewQuery && isFirstLoad) {
+        setAvailability(null)
+        setAvailabilityError("")
+      }
+
       if (isFirstLoad) {
         setIsLoadingAvailability(true)
       }
@@ -203,6 +223,11 @@ function BookingContent() {
 
         setAvailability(result)
         setAvailabilityError("")
+        setQuantity((previous) =>
+          result.availableSeats > 0 && previous > result.availableSeats
+            ? result.availableSeats
+            : previous,
+        )
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") {
           return
@@ -224,6 +249,10 @@ function BookingContent() {
 
     loadAvailability()
 
+    if (isMissingQuery || isInvalidRoute) {
+      return () => controller.abort()
+    }
+
     const interval = setInterval(loadAvailability, 15000)
 
     return () => {
@@ -240,17 +269,6 @@ function BookingContent() {
     availabilityRefreshKey,
     availabilityQueryKey,
   ])
-
-  // Keep quantity within current availability
-  useEffect(() => {
-    if (
-      availability &&
-      availability.availableSeats > 0 &&
-      quantity > availability.availableSeats
-    ) {
-      setQuantity(availability.availableSeats)
-    }
-  }, [availability, quantity])
 
   // Loading state
   if (isLoading) {

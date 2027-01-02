@@ -137,23 +137,26 @@ export default function PublicTrainDetails({
 
   // Load live seat availability
   useEffect(() => {
-    if (!from || !to || !date || bookingDateError) {
+    const controller = new AbortController()
+    const isMissingQuery = !from || !to || !date || bookingDateError
+    let isFirstLoad = true
+
+    const resetAvailability = () => {
       setAvailability(null)
       setAvailabilityError("")
       setIsLoadingAvailability(false)
-      return
     }
 
-    const controller = new AbortController()
-    let isFirstLoad = true
-
-    setAvailability(null)
-    setAvailabilityError("")
-    setIsLoadingAvailability(true)
-
     const loadAvailability = async () => {
+      if (isMissingQuery) {
+        resetAvailability()
+        return
+      }
+
       try {
         if (isFirstLoad) {
+          setAvailability(null)
+          setAvailabilityError("")
           setIsLoadingAvailability(true)
         }
 
@@ -187,6 +190,10 @@ export default function PublicTrainDetails({
     }
 
     loadAvailability()
+
+    if (isMissingQuery) {
+      return () => controller.abort()
+    }
 
     const intervalId = setInterval(loadAvailability, 15000)
 

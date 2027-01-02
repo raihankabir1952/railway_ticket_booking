@@ -6,6 +6,7 @@ import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { ArrowUpRight, Menu, TrainFront, X } from "lucide-react"
 import { authClient } from "@/lib/auth-client"
+import { clearAuthToken } from "@/lib/api/auth-fetch"
 import { toast } from "sonner"
 
 const navigationLinks = [
@@ -53,6 +54,7 @@ export default function Navbar() {
       return
     }
 
+    clearAuthToken()
     toast.success("Logged out successfully!")
     closeMenu()
     router.push("/")

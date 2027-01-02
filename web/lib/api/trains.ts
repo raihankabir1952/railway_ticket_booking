@@ -10,11 +10,10 @@ import type {
 } from "@/types/train"
 import type { Paginated } from "@/types/pagination"
 import { pageParams, toPaginated } from "@/lib/api/pagination"
+import { authenticatedFetch } from "@/lib/api/auth-fetch"
+import { getApiBaseUrl } from "@/lib/api/base-url"
 
-const apiBaseUrl =
-  typeof window === "undefined"
-    ? (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "")
-    : "";
+const apiBaseUrl = getApiBaseUrl()
 
 const trainsEndpoint = `${apiBaseUrl}/api/v1/trains`
 
@@ -168,11 +167,16 @@ async function getErrorMessage(
     payload = undefined
   }
 
-  const error =
-    isRecord(payload) && isRecord(payload.error) ? payload.error : undefined
-  return error && typeof error.message === "string"
-    ? error.message
-    : `The ${serviceName} service returned HTTP ${response.status}.`
+  if (isRecord(payload)) {
+    if (typeof payload.message === "string") {
+      return payload.message
+    }
+    if (isRecord(payload.error) && typeof payload.error.message === "string") {
+      return payload.error.message
+    }
+  }
+
+  return `The ${serviceName} service returned HTTP ${response.status}.`
 }
 
 export type MyTrainsFilter =
@@ -231,7 +235,7 @@ export async function getMyTrains(
     params.set("day", options.day)
   }
 
-  const response = await fetch(`${trainsEndpoint}/my-trains?${params.toString()}`, {
+  const response = await authenticatedFetch(`${trainsEndpoint}/my-trains?${params.toString()}`, {
     cache: "no-store",
     credentials: "include",
     signal,
@@ -368,7 +372,7 @@ export async function searchTrains(
 
   paginationParams.forEach((value, key) => params.set(key, value))
 
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${trainsEndpoint}/search?${params.toString()}`,
     {
       cache: "no-store",
@@ -442,7 +446,7 @@ export async function getMyTrainDetails(
   trainId: string,
   signal?: AbortSignal,
 ): Promise<TrainDetails> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${trainsEndpoint}/my-trains/${encodeURIComponent(trainId)}`,
     {
       cache: "no-store",
@@ -474,7 +478,7 @@ export async function getMyTrainDetails(
 }
 
 export async function createTrain(input: TrainWriteInput): Promise<void> {
-  const response = await fetch(trainsEndpoint, {
+  const response = await authenticatedFetch(trainsEndpoint, {
     method: "POST",
     cache: "no-store",
     credentials: "include",
@@ -493,7 +497,7 @@ export async function updateTrain(
   trainId: string,
   input: TrainWriteInput,
 ): Promise<void> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${trainsEndpoint}/${encodeURIComponent(trainId)}`,
     {
       method: "PATCH",
@@ -512,7 +516,7 @@ export async function updateTrain(
 }
 
 export async function deleteTrain(trainId: string): Promise<void> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${trainsEndpoint}/${encodeURIComponent(trainId)}`,
     {
       method: "DELETE",

@@ -1,69 +1,50 @@
 
-import { fromNodeHeaders } from "better-auth/node";
 import {
   type NextFunction,
   type Request,
   type Response,
   Router,
 } from "express";
-import { auth } from "../../lib/auth.ts";
+import {
+  authenticate,
+  requireRole,
+  type AuthenticatedUser,
+} from "../../middleware/auth.middleware.ts";
 import stationRequestController from "./station-request.controller.ts";
 
 export const stationRequestRouter = Router();
 
-const requireOperator = async (
-  req: Request,
+const setOperatorUserId = (
+  _req: Request,
   res: Response,
   next: NextFunction,
 ) => {
-  res.set("Cache-Control", "no-store");
-
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(req.headers),
-  });
-
-  if (!session) {
-    return res.status(401).json({
-      message: "Authentication required.",
-    });
-  }
-
-  if (session.user.role !== "OPERATOR") {
-    return res.status(403).json({
-      message: "Operator access required.",
-    });
-  }
-
-  res.locals.operatorUserId = session.user.id;
+  const user: AuthenticatedUser = res.locals.authUser;
+  res.locals.operatorUserId = user.id;
   next();
 };
 
-const requireAdmin = async (
-  req: Request,
+const setAdminUserId = (
+  _req: Request,
   res: Response,
   next: NextFunction,
 ) => {
-  res.set("Cache-Control", "no-store");
-
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(req.headers),
-  });
-
-  if (!session) {
-    return res.status(401).json({
-      message: "Authentication required.",
-    });
-  }
-
-  if (session.user.role !== "ADMIN") {
-    return res.status(403).json({
-      message: "Admin access required.",
-    });
-  }
-
-  res.locals.adminUserId = session.user.id;
+  const user: AuthenticatedUser = res.locals.authUser;
+  res.locals.adminUserId = user.id;
   next();
 };
+
+const requireOperator = [
+  authenticate,
+  requireRole("OPERATOR"),
+  setOperatorUserId,
+];
+
+const requireAdmin = [
+  authenticate,
+  requireRole("ADMIN"),
+  setAdminUserId,
+];
 
 // Operator routes
 stationRequestRouter.post(

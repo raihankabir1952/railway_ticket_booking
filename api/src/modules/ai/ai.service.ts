@@ -1,5 +1,5 @@
 
-import { gemini } from "../../config/gemini.ts";
+import { getGeminiClient } from "../../config/gemini.ts";
 import bookingService from "../booking/booking.service.ts";
 
 interface ChatHistoryMessage {
@@ -72,7 +72,7 @@ const generateAiReply = async (
     bookingContext = JSON.stringify(bookings);
   }
 
-  const response = await gemini.models.generateContent({
+  const response = await getGeminiClient().models.generateContent({
     model: "gemini-3.5-flash-lite",
     contents,
     config: {

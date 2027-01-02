@@ -5,11 +5,10 @@ import type {
 } from "@/types/station-request";
 import type { Paginated } from "@/types/pagination";
 import { pageParams, toPaginated } from "@/lib/api/pagination";
+import { authenticatedFetch } from "@/lib/api/auth-fetch";
+import { getApiBaseUrl } from "@/lib/api/base-url";
 
-const apiBaseUrl =
-  typeof window === "undefined"
-    ? (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "")
-    : "";
+const apiBaseUrl = getApiBaseUrl();
 
 const endpoint = `${apiBaseUrl}/api/v1/station-requests`;
 
@@ -37,8 +36,16 @@ async function getErrorMessage(response: Response): Promise<string> {
   try {
     const payload: unknown = await response.json();
 
-    if (isRecord(payload) && typeof payload.message === "string") {
-      return payload.message;
+    if (isRecord(payload)) {
+      if (typeof payload.message === "string") {
+        return payload.message;
+      }
+      if (typeof payload.error === "string") {
+        return payload.error;
+      }
+      if (isRecord(payload.error) && typeof payload.error.message === "string") {
+        return payload.error.message;
+      }
     }
   } catch {
     // Use the default HTTP error message.
@@ -51,7 +58,7 @@ async function getErrorMessage(response: Response): Promise<string> {
 export async function createStationRequest(
   input: CreateStationRequestInput,
 ): Promise<StationRequest> {
-  const response = await fetch(endpoint, {
+  const response = await authenticatedFetch(endpoint, {
     method: "POST",
     cache: "no-store",
     credentials: "include",
@@ -80,7 +87,7 @@ export async function getStationRequests(
   signal?: AbortSignal,
 ): Promise<Paginated<StationRequest>> {
   const params = pageParams(options.page ?? 1, options.limit);
-  const response = await fetch(`${endpoint}/admin?${params.toString()}`, {
+  const response = await authenticatedFetch(`${endpoint}/admin?${params.toString()}`, {
     cache: "no-store",
     credentials: "include",
     signal,
@@ -108,7 +115,7 @@ export async function getStationRequests(
 export async function approveStationRequest(
   requestId: string,
 ): Promise<StationRequest> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${endpoint}/${encodeURIComponent(requestId)}/approve`,
     {
       method: "PATCH",
@@ -134,7 +141,7 @@ export async function approveStationRequest(
 export async function rejectStationRequest(
   requestId: string,
 ): Promise<StationRequest> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${endpoint}/${encodeURIComponent(requestId)}/reject`,
     {
       method: "PATCH",

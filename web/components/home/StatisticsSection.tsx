@@ -23,10 +23,7 @@ function NumberCounter({ target }: { target: number }) {
   const reducedMotion = useReducedMotion() ?? false
 
   useEffect(() => {
-    if (reducedMotion) {
-      setValue(target)
-      return
-    }
+    if (reducedMotion) return
 
     let animationFrame = 0
     const startTime = performance.now()
@@ -48,9 +45,11 @@ function NumberCounter({ target }: { target: number }) {
     return () => cancelAnimationFrame(animationFrame)
   }, [target, reducedMotion])
 
+  const displayedValue = reducedMotion ? target : value
+
   return (
     <span className="tabular-nums text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
-      {value.toLocaleString()}
+      {displayedValue.toLocaleString()}
       <span className="ml-1 text-[#35C77A]">+</span>
     </span>
   )

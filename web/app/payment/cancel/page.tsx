@@ -10,7 +10,6 @@ import {
   Ban,
   CircleHelp,
   CreditCard,
-  RotateCcw,
   Ticket,
   TrainFront,
 } from "lucide-react";

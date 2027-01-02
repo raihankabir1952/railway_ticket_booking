@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import OperatorHeader from "@/components/operator/OperatorHeader"
 import OperatorSidebar from "@/components/operator/OperatorSidebar"
 import { authClient } from "@/lib/auth-client"
+import { clearAuthToken } from "@/lib/api/auth-fetch"
 
 export default function OperatorLayout({
   children,
@@ -43,6 +44,7 @@ export default function OperatorLayout({
         return
       }
 
+      clearAuthToken()
       toast.success("Logged out successfully.")
       router.replace("/")
     } catch (error: unknown) {

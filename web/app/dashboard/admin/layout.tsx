@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import AdminDashboardContent from "@/components/admin/AdminDashboardContent"
 import { authClient } from "@/lib/auth-client"
+import { clearAuthToken } from "@/lib/api/auth-fetch"
 
 export default function AdminLayout({
   children,
@@ -41,6 +42,7 @@ export default function AdminLayout({
         return
       }
 
+      clearAuthToken()
       toast.success("Logged out successfully.")
       router.replace("/")
     } catch (error: unknown) {

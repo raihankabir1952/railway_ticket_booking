@@ -5,11 +5,10 @@ import type {
   InventoryTrainSummary,
   TrainCoachInventory,
 } from "@/types/coach-inventory"
+import { authenticatedFetch } from "@/lib/api/auth-fetch"
+import { getApiBaseUrl } from "@/lib/api/base-url"
 
-const apiBaseUrl =
-  typeof window === "undefined"
-    ? (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "")
-    : ""
+const apiBaseUrl = getApiBaseUrl()
 
 const trainsEndpoint = `${apiBaseUrl}/api/v1/trains`
 
@@ -87,11 +86,16 @@ async function getErrorMessage(
     payload = undefined
   }
 
-  const error =
-    isRecord(payload) && isRecord(payload.error) ? payload.error : undefined
-  return error && typeof error.message === "string"
-    ? error.message
-    : `The ${serviceName} service returned HTTP ${response.status}.`
+  if (isRecord(payload)) {
+    if (typeof payload.message === "string") {
+      return payload.message
+    }
+    if (isRecord(payload.error) && typeof payload.error.message === "string") {
+      return payload.error.message
+    }
+  }
+
+  return `The ${serviceName} service returned HTTP ${response.status}.`
 }
 
 export class CoachInventoryApiError extends Error {
@@ -111,7 +115,7 @@ export async function getTrainCoachInventory(
   signal?: AbortSignal,
 ): Promise<TrainCoachInventory> {
   const params = new URLSearchParams({ from, to })
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${trainsEndpoint}/my-trains/${encodeURIComponent(trainId)}/inventory?${params.toString()}`,
     {
       cache: "no-store",
@@ -152,7 +156,7 @@ export async function updateDateCoachInventory(
   journeyDate: string,
   coaches: CoachCapacityUpdate[],
 ): Promise<DateInventorySummary> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${trainsEndpoint}/my-trains/${encodeURIComponent(trainId)}/inventory/${encodeURIComponent(journeyDate)}`,
     {
       method: "PUT",

@@ -1,7 +1,16 @@
 import { ObjectId } from "mongodb";
 import { db } from "../../config/db.ts";
 
-export type UserRole = "PASSENGER" | "OPERATOR" | "ADMIN";
+export const USER_ROLES = ["PASSENGER", "OPERATOR", "ADMIN"] as const;
+
+export type UserRole = (typeof USER_ROLES)[number];
+
+export function isUserRole(value: unknown): value is UserRole {
+  return (
+    typeof value === "string" &&
+    (USER_ROLES as readonly string[]).includes(value)
+  );
+}
 
 export interface User {
   _id: ObjectId;

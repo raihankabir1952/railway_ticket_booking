@@ -1,9 +1,8 @@
 
 import type { Request, Response } from "express";
+import type { AuthenticatedUser } from "../../middleware/auth.middleware.ts";
 import bookingService from "./booking.service.ts";
 import ticketService from "./ticket.service.ts";
-import { fromNodeHeaders } from "better-auth/node";
-import { auth } from "../../lib/auth.ts";
 import {
     buildPaginationMeta,
     parsePagination,
@@ -34,18 +33,15 @@ function readOptionalQuery(value: unknown): string | undefined | null {
 
 const createBooking = async (req: Request, res: Response) => {
     try {
+        const user: AuthenticatedUser | undefined = res.locals.authUser;
 
-        const session = await auth.api.getSession({
-            headers: fromNodeHeaders(req.headers),
-        });
-
-        if (!session?.user?.id) {
+        if (!user?.id) {
             return res.status(401).send({
                 message: "Please login to book a ticket.",
             });
         }
 
-        if (session.user.role !== "PASSENGER") {
+        if (user.role !== "PASSENGER") {
             return res.status(403).send({
                 message: "Only passengers can book tickets.",
             });
@@ -53,7 +49,7 @@ const createBooking = async (req: Request, res: Response) => {
 
 
         const result = await bookingService.createBooking({
-            passengerId: session.user.id,
+            passengerId: user.id,
             trainId: req.body.trainId,
             fromStation: req.body.fromStation,
             toStation: req.body.toStation,
@@ -114,24 +110,22 @@ const getOperatorBookingCount = async (
     res: Response,
 ) => {
     try {
-        const session = await auth.api.getSession({
-            headers: fromNodeHeaders(req.headers),
-        });
+        const user: AuthenticatedUser | undefined = res.locals.authUser;
 
-        if (!session?.user?.id) {
+        if (!user?.id) {
             return res.status(401).send({
                 message: "Authentication required.",
             });
         }
 
-        if (session.user.role !== "OPERATOR") {
+        if (user.role !== "OPERATOR") {
             return res.status(403).send({
                 message: "Operator access required.",
             });
         }
 
         const count = await bookingService.getOperatorBookingCount(
-            session.user.id,
+            user.id,
         );
 
         return res.status(200).send({
@@ -154,17 +148,15 @@ const getOperatorBookings = async (
   res: Response,
 ) => {
   try {
-    const session = await auth.api.getSession({
-      headers: fromNodeHeaders(req.headers),
-    });
+    const user: AuthenticatedUser | undefined = res.locals.authUser;
 
-    if (!session?.user?.id) {
+    if (!user?.id) {
       return res.status(401).send({
         message: "Please login first.",
       });
     }
 
-    if (session.user.role !== "OPERATOR") {
+    if (user.role !== "OPERATOR") {
       return res.status(403).send({
         message: "Operator access required.",
       });
@@ -202,7 +194,7 @@ const getOperatorBookings = async (
     }
 
     const result = await bookingService.getOperatorBookings(
-      session.user.id,
+      user.id,
       {
         ...pagination.params,
         ...(search !== undefined ? { search } : {}),
@@ -233,17 +225,15 @@ const getOperatorBookings = async (
 
 const getMyBookings = async (req: Request, res: Response) => {
   try {
-    const session = await auth.api.getSession({
-      headers: fromNodeHeaders(req.headers),
-    });
+    const user: AuthenticatedUser | undefined = res.locals.authUser;
 
-    if (!session?.user?.id) {
+    if (!user?.id) {
       return res.status(401).send({
         message: "Please login first.",
       });
     }
 
-    if (session.user.role !== "PASSENGER") {
+    if (user.role !== "PASSENGER") {
       return res.status(403).send({
         message: "Passenger access required.",
       });
@@ -290,7 +280,7 @@ const getMyBookings = async (req: Request, res: Response) => {
     }
 
     const result = await bookingService.getMyBookingsPage(
-      session.user.id,
+      user.id,
       {
         ...pagination.params,
         ...(status !== undefined
@@ -323,17 +313,15 @@ const getMyBookings = async (req: Request, res: Response) => {
 
 const downloadTicket = async (req: Request, res: Response) => {
   try {
-    const session = await auth.api.getSession({
-      headers: fromNodeHeaders(req.headers),
-    });
+    const user: AuthenticatedUser | undefined = res.locals.authUser;
 
-    if (!session?.user?.id) {
+    if (!user?.id) {
       return res.status(401).send({
         message: "Please login first.",
       });
     }
 
-    if (session.user.role !== "PASSENGER") {
+    if (user.role !== "PASSENGER") {
       return res.status(403).send({
         message: "Passenger access required.",
       });
@@ -349,7 +337,7 @@ const downloadTicket = async (req: Request, res: Response) => {
 
     const result = await ticketService.generateTicketDownload(
       bookingId,
-      session.user.id,
+      user.id,
     );
 
     switch (result.status) {

@@ -1,97 +1,34 @@
-import { fromNodeHeaders } from "better-auth/node";
 import { type NextFunction, type Request, type Response, Router } from "express";
-import { auth } from "../../lib/auth.ts";
+import {
+  authenticate,
+  requireRole,
+  type AuthenticatedUser,
+} from "../../middleware/auth.middleware.ts";
 import coachInventoryController from "../availability/coach-inventory.controller.ts";
 import trainController from "./train.controller.ts";
 
 export const trainRouter = Router();
 
-export const requireTrainStaff = async (
-  req: Request,
+const setTrainCreator = (
+  _req: Request,
   res: Response,
   next: NextFunction,
 ) => {
-  res.set("Cache-Control", "no-store");
-
-  let session: Awaited<ReturnType<typeof auth.api.getSession>>;
-  try {
-    session = await auth.api.getSession({
-      headers: fromNodeHeaders(req.headers),
-    });
-  } catch (error: unknown) {
-    console.error("Failed to validate train creator session:", error);
-    res.status(500).json({
-      error: {
-        code: "INTERNAL_ERROR",
-        message: "An unexpected error occurred.",
-      },
-    });
-    return;
-  }
-
-  if (!session) {
-    res.status(401).json({
-      error: {
-        code: "UNAUTHENTICATED",
-        message: "Authentication required.",
-      },
-    });
-    return;
-  }
-
-  const role = session.user.role;
-  if (role !== "OPERATOR" && role !== "ADMIN") {
-    res.status(403).json({
-      error: {
-        code: "FORBIDDEN",
-        message: "Operator or Admin access required.",
-      },
-    });
-    return;
-  }
-
+  const user: AuthenticatedUser = res.locals.authUser;
   res.locals.trainCreator = {
-    id: session.user.id,
-    role,
+    id: user.id,
+    role: user.role,
   };
   next();
 };
 
-export const requireTrainSearchSession = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  res.set("Cache-Control", "no-store");
+export const requireTrainStaff = [
+  authenticate,
+  requireRole("OPERATOR", "ADMIN"),
+  setTrainCreator,
+];
 
-  let session: Awaited<ReturnType<typeof auth.api.getSession>>;
-  try {
-    session = await auth.api.getSession({
-      headers: fromNodeHeaders(req.headers),
-    });
-  } catch (error: unknown) {
-    console.error("Failed to validate train search session:", error);
-    res.status(500).json({
-      error: {
-        code: "INTERNAL_ERROR",
-        message: "An unexpected error occurred.",
-      },
-    });
-    return;
-  }
-
-  if (!session) {
-    res.status(401).json({
-      error: {
-        code: "UNAUTHENTICATED",
-        message: "Authentication required to search trains.",
-      },
-    });
-    return;
-  }
-
-  next();
-};
+export const requireTrainSearchSession = [authenticate];
 
 trainRouter.get("/search/stations", trainController.getSearchStations);
 trainRouter.get("/search", requireTrainSearchSession, trainController.searchTrains);

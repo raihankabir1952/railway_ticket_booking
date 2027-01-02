@@ -7,11 +7,10 @@ import type {
 } from "@/types/station";
 import type { Paginated } from "@/types/pagination";
 import { pageParams, toPaginated } from "@/lib/api/pagination";
+import { authenticatedFetch } from "@/lib/api/auth-fetch";
+import { getApiBaseUrl } from "@/lib/api/base-url";
 
-const apiBaseUrl =
-  typeof window === "undefined"
-    ? (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "")
-    : "";
+const apiBaseUrl = getApiBaseUrl();
 
 const stationsEndpoint = `${apiBaseUrl}/api/v1/stations`;
 
@@ -72,8 +71,16 @@ async function getErrorMessage(response: Response): Promise<string> {
   try {
     const payload: unknown = await response.json();
 
-    if (isRecord(payload) && typeof payload.message === "string") {
-      return payload.message;
+    if (isRecord(payload)) {
+      if (typeof payload.message === "string") {
+        return payload.message;
+      }
+      if (typeof payload.error === "string") {
+        return payload.error;
+      }
+      if (isRecord(payload.error) && typeof payload.error.message === "string") {
+        return payload.error.message;
+      }
     }
   } catch {
     // Use the default HTTP error message.
@@ -111,7 +118,7 @@ export async function getStations(
   signal?: AbortSignal,
 ): Promise<Paginated<Station>> {
   const params = pageParams(options.page ?? 1, options.limit);
-  const response = await fetch(`${stationsEndpoint}/admin?${params.toString()}`, {
+  const response = await authenticatedFetch(`${stationsEndpoint}/admin?${params.toString()}`, {
     cache: "no-store",
     credentials: "include",
     signal,
@@ -135,7 +142,7 @@ export async function getStations(
 export async function createStation(
   input: CreateStationInput,
 ): Promise<Station> {
-  const response = await fetch(stationsEndpoint, {
+  const response = await authenticatedFetch(stationsEndpoint, {
     method: "POST",
     cache: "no-store",
     credentials: "include",
@@ -163,7 +170,7 @@ export async function updateStation(
   stationId: string,
   input: UpdateStationInput,
 ): Promise<Station> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${stationsEndpoint}/${encodeURIComponent(stationId)}`,
     {
       method: "PATCH",
@@ -194,7 +201,7 @@ export async function updateStationStatus(
   stationId: string,
   isActive: boolean,
 ): Promise<Station> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${stationsEndpoint}/${encodeURIComponent(stationId)}/status`,
     {
       method: "PATCH",

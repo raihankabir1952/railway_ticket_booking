@@ -1,4 +1,3 @@
-
 import express, { type Express, type Request, type Response } from "express";
 import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
@@ -6,18 +5,25 @@ import { toNodeHandler } from "better-auth/node";
 import router from "./routes/index.ts";
 import { auth } from "./lib/auth.ts";
 import { connectToMongoDB } from "./config/db.ts";
+import { getFrontendOrigins, validateEnvironment } from "./config/env.ts";
 import { ensureCoachInventoryIndexes } from "./modules/availability/coach-inventory.model.ts";
+
+const environmentValidation = validateEnvironment();
+
+if (environmentValidation.errors.length > 0) {
+  throw new Error(
+    `Invalid environment configuration: ${environmentValidation.errors.join(" ")}`,
+  );
+}
+
+for (const warning of environmentValidation.warnings) {
+  console.warn(`Environment warning: ${warning}`);
+}
 
 const app: Express = express();
 
-// Allowed frontend origins
-const allowedOrigins = [
-  "http://localhost:3000",
-  ...(process.env.FRONTEND_URL || "")
-    .split(",")
-    .map((url) => url.trim())
-    .filter(Boolean),
-];
+// Allowed frontend origins, configured through environment variables.
+const allowedOrigins = getFrontendOrigins();
 
 // CORS configuration
 app.use(

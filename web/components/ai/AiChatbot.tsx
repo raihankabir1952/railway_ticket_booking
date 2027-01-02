@@ -12,6 +12,8 @@ import {
   TrainFront,
   RotateCcw,
 } from "lucide-react"
+import { authenticatedFetch } from "@/lib/api/auth-fetch"
+import { getApiBaseUrl } from "@/lib/api/base-url"
 
 interface ChatMessage {
   id: number
@@ -19,10 +21,7 @@ interface ChatMessage {
   content: string
 }
 
-const apiBaseUrl =
-  typeof window === "undefined"
-    ? (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "")
-    : ""
+const apiBaseUrl = getApiBaseUrl()
 
 const quickQuestions = [
   "How can I book a ticket?",
@@ -71,7 +70,7 @@ export default function AiChatbot() {
     setIsLoading(true)
 
     try {
-      const response = await fetch(`${apiBaseUrl}/api/v1/ai/chat`, {
+      const response = await authenticatedFetch(`${apiBaseUrl}/api/v1/ai/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -86,7 +85,13 @@ export default function AiChatbot() {
       const payload = await response.json()
 
       if (!response.ok) {
-        throw new Error(payload.message || "Something went wrong.")
+        const message =
+          payload?.message ||
+          (typeof payload?.error === "string"
+            ? payload.error
+            : payload?.error?.message) ||
+          "Something went wrong."
+        throw new Error(message)
       }
 
       setMessages((prev) => [

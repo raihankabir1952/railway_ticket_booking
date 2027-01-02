@@ -1,7 +1,7 @@
-const apiBaseUrl =
-  typeof window === "undefined"
-    ? (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "")
-    : "";
+import { authenticatedFetch } from "@/lib/api/auth-fetch"
+import { getApiBaseUrl } from "@/lib/api/base-url"
+
+const apiBaseUrl = getApiBaseUrl()
 
     
 export interface AdminDashboardSummary {
@@ -41,7 +41,7 @@ export interface AdminDashboardAnalytics {
 export async function getAdminDashboardAnalytics(
   signal?: AbortSignal,
 ): Promise<AdminDashboardAnalytics> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${apiBaseUrl}/api/v1/payments/admin/dashboard-analytics`,
     {
       method: "GET",

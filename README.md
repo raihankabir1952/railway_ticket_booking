@@ -209,8 +209,10 @@ Create a `.env` file inside the `api` directory:
 ```env
 PORT=5000
 
+# Set MONGODB_URI (or DATABASE_URL), OR both DB_USER and DB_PASSWORD.
 DB_USER=your_mongodb_username
 DB_PASSWORD=your_mongodb_password
+MONGODB_DB_NAME=railwayDB
 
 BETTER_AUTH_SECRET=your_better_auth_secret
 BETTER_AUTH_URL=http://localhost:5000
@@ -225,6 +227,9 @@ SSLCOMMERZ_STORE_IS_LIVE=false
 
 GEMINI_API_KEY=your_gemini_api_key
 ```
+
+The full backend variable list (including optional JWT overrides) is in
+`api/.env.example`.
 
 Start the backend server:
 
@@ -251,8 +256,14 @@ npm install
 Create a `.env.local` file inside the `web` directory:
 
 ```env
+BACKEND_URL=http://localhost:5000
 NEXT_PUBLIC_API_URL=http://localhost:5000
+NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
+
+See `web/.env.example` for the same variables. For production, point the URLs
+at the deployed frontend and backend origins; do not use localhost values in
+Vercel environment variables.
 
 Start the frontend development server:
 

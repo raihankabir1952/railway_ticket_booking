@@ -184,7 +184,7 @@ export default function HowItWorks() {
           <CheckCircle2 className="size-5 text-[#35C77A]" />
 
           <p className="text-sm font-medium text-slate-300">
-            That's it! Your next journey is just a few clicks away.
+            That&apos;s it! Your next journey is just a few clicks away.
           </p>
         </motion.div>
 

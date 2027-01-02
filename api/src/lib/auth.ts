@@ -1,40 +1,39 @@
-
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
+import { jwt } from "better-auth/plugins";
 
 import { db, client } from "../config/db.ts";
+import {
+  getAuthCookieSettings,
+  getFrontendOrigins,
+  requireEnv,
+  requireEnvUrl,
+} from "../config/env.ts";
+import {
+  JWT_ALGORITHM,
+  JWT_AUDIENCE,
+  JWT_EXPIRATION_TIME,
+  JWT_ISSUER,
+} from "./jwt-config.ts";
 
-const trustedOrigins = [
-  "http://localhost:3000",
-  ...(process.env.FRONTEND_URL || "")
-    .split(",")
-    .map((url) => url.trim())
-    .filter(Boolean),
-];
+const trustedOrigins = getFrontendOrigins();
+const cookieAttributes = getAuthCookieSettings();
 
 export const auth = betterAuth({
   database: mongodbAdapter(db, {
     client,
   }),
 
-  secret: process.env.BETTER_AUTH_SECRET,
+  secret: requireEnv("BETTER_AUTH_SECRET"),
 
-  baseURL: process.env.BETTER_AUTH_URL,
+  baseURL: requireEnvUrl("BETTER_AUTH_URL"),
   trustedOrigins,
 
   advanced: {
-    defaultCookieAttributes: {
-      sameSite: "none",
-      secure: true,
-      httpOnly: true,
-    },
+    defaultCookieAttributes: cookieAttributes,
     cookies: {
       session_token: {
-        attributes: {
-          sameSite: "none",
-          secure: true,
-          httpOnly: true,
-        },
+        attributes: cookieAttributes,
       },
     },
   },
@@ -68,4 +67,24 @@ export const auth = betterAuth({
       },
     },
   },
+
+  plugins: [
+    jwt({
+      jwks: {
+        keyPairConfig: { alg: JWT_ALGORITHM },
+        // Private-key encryption is enabled by default; keep it enabled.
+        disablePrivateKeyEncryption: false,
+      },
+      jwt: {
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+        expirationTime: JWT_EXPIRATION_TIME,
+        definePayload: ({ user }) => ({
+          id: user.id,
+          email: user.email,
+          role: user.role,
+        }),
+      },
+    }),
+  ],
 });

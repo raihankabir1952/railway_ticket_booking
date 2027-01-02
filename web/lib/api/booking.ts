@@ -1,11 +1,10 @@
 
 import type { Paginated } from "@/types/pagination";
 import { DEFAULT_PAGE_LIMIT, toPaginated } from "@/lib/api/pagination";
+import { authenticatedFetch } from "@/lib/api/auth-fetch";
+import { getApiBaseUrl } from "@/lib/api/base-url";
 
-const apiBaseUrl =
-  typeof window === "undefined"
-    ? (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "")
-    : "";
+const apiBaseUrl = getApiBaseUrl();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -64,13 +63,21 @@ interface ApiResponse {
 
 async function getApiError(response: Response): Promise<string> {
   try {
-    const payload = await response.json();
+    const payload: unknown = await response.json();
 
-    return (
-      payload.message ||
-      payload.error?.message ||
-      `Request failed with status ${response.status}.`
-    );
+    if (isRecord(payload)) {
+      if (typeof payload.message === "string") {
+        return payload.message;
+      }
+      if (typeof payload.error === "string") {
+        return payload.error;
+      }
+      if (isRecord(payload.error) && typeof payload.error.message === "string") {
+        return payload.error.message;
+      }
+    }
+
+    return `Request failed with status ${response.status}.`;
   } catch {
     return `Request failed with status ${response.status}.`;
   }
@@ -118,7 +125,7 @@ export async function getAvailability(
 export async function createBooking(
   input: CreateBookingInput,
 ): Promise<string> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${apiBaseUrl}/api/v1/bookings`,
     {
       method: "POST",
@@ -147,7 +154,7 @@ export async function createBooking(
 export async function initiatePayment(
   bookingId: string,
 ): Promise<string> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${apiBaseUrl}/api/v1/payments/initiate`,
     {
       method: "POST",
@@ -182,7 +189,7 @@ interface OperatorBookingCountResponse {
 export async function getOperatorBookingCount(
   signal?: AbortSignal,
 ): Promise<number> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${apiBaseUrl}/api/v1/bookings/operator/count`,
     {
       method: "GET",
@@ -211,7 +218,7 @@ export interface OperatorBookingSummary {
 export async function getOperatorBookingSummary(
   signal?: AbortSignal,
 ): Promise<OperatorBookingSummary> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${apiBaseUrl}/api/v1/payments/operator/booking-summary`,
     {
       method: "GET",
@@ -257,7 +264,7 @@ export interface OperatorDashboardAnalytics {
 export async function getOperatorDashboardAnalytics(
   signal?: AbortSignal,
 ): Promise<OperatorDashboardAnalytics> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${apiBaseUrl}/api/v1/payments/operator/dashboard-analytics`,
     {
       method: "GET",
@@ -325,7 +332,7 @@ export async function getOperatorBookings(
     status: options.status || undefined,
   });
 
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${apiBaseUrl}/api/v1/bookings/operator?${params.toString()}`,
     {
       method: "GET",
@@ -395,7 +402,7 @@ export async function getMyBookings(
     paymentStatus: options.paymentStatus || undefined,
   });
 
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${apiBaseUrl}/api/v1/bookings/my-bookings?${params.toString()}`,
     {
       method: "GET",
@@ -502,7 +509,7 @@ export async function getMyPayments(
     limit: options.limit ?? DEFAULT_PAGE_LIMIT,
   });
 
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${apiBaseUrl}/api/v1/payments/my-payments?${params.toString()}`,
     {
       method: "GET",
@@ -541,7 +548,7 @@ export async function downloadBookingTicket(
   bookingId: string,
   signal?: AbortSignal,
 ): Promise<TicketDownload> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${apiBaseUrl}/api/v1/bookings/${encodeURIComponent(bookingId)}/ticket`,
     {
       method: "GET",

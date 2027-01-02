@@ -1,10 +1,7 @@
 
-const apiBaseUrl =
-  typeof window !== "undefined"
-    ? process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
-    : (
-        process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
-      ).replace(/\/+$/, "");
+import { getApiBaseUrl } from "@/lib/api/base-url";
+
+const apiBaseUrl = getApiBaseUrl();
 
 const statisticsEndpoint = `${apiBaseUrl}/api/v1/statistics`;
 
@@ -54,4 +51,6 @@ export async function getStatistics(
   };
 }
 
-export default { getStatistics };
+const statisticsApi = { getStatistics };
+
+export default statisticsApi;

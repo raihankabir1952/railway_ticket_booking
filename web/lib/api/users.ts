@@ -1,16 +1,25 @@
 import type { Profile, ProfileUpdateInput, User, UserRole } from "@/types/user"
 import type { Paginated } from "@/types/pagination"
 import { pageParams, toPaginated } from "@/lib/api/pagination"
+import { authenticatedFetch } from "@/lib/api/auth-fetch"
+import { getApiBaseUrl } from "@/lib/api/base-url"
 
-const apiBaseUrl =
-  typeof window === "undefined"
-    ? (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(/\/+$/, "")
-    : "";
+const apiBaseUrl = getApiBaseUrl()
 
 const usersEndpoint = `${apiBaseUrl}/api/v1/users`
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
+}
+
+function readErrorMessage(payload: unknown): string | undefined {
+  if (!isRecord(payload)) return undefined
+  if (typeof payload.message === "string") return payload.message
+  if (typeof payload.error === "string") return payload.error
+  if (isRecord(payload.error) && typeof payload.error.message === "string") {
+    return payload.error.message
+  }
+  return undefined
 }
 
 function isUserRole(value: unknown): value is UserRole {
@@ -40,7 +49,7 @@ export async function getUsers(
   signal?: AbortSignal,
 ): Promise<Paginated<User>> {
   const params = pageParams(options.page ?? 1, options.limit)
-  const response = await fetch(`${usersEndpoint}?${params.toString()}`, {
+  const response = await authenticatedFetch(`${usersEndpoint}?${params.toString()}`, {
     cache: "no-store",
     credentials: "include",
     signal,
@@ -71,7 +80,7 @@ export async function updateUserRole(
   userId: string,
   role: UserRole,
 ): Promise<void> {
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${usersEndpoint}/${encodeURIComponent(userId)}/role`,
     {
       method: "PATCH",
@@ -94,9 +103,8 @@ export async function updateUserRole(
     }
 
     const message =
-      isRecord(payload) && typeof payload.error === "string"
-        ? payload.error
-        : `The users service returned HTTP ${response.status}.`
+      readErrorMessage(payload) ??
+      `The users service returned HTTP ${response.status}.`
 
     throw new Error(message)
   }
@@ -122,7 +130,7 @@ function isProfile(value: unknown): value is Profile {
 export async function updateOwnProfile(
   input: ProfileUpdateInput,
 ): Promise<Profile> {
-  const response = await fetch(`${usersEndpoint}/me`, {
+  const response = await authenticatedFetch(`${usersEndpoint}/me`, {
     method: "PATCH",
     cache: "no-store",
     credentials: "include",
@@ -142,9 +150,8 @@ export async function updateOwnProfile(
 
   if (!response.ok) {
     const message =
-      isRecord(payload) && typeof payload.error === "string"
-        ? payload.error
-        : `The users service returned HTTP ${response.status}.`
+      readErrorMessage(payload) ??
+      `The users service returned HTTP ${response.status}.`
 
     throw new Error(message)
   }

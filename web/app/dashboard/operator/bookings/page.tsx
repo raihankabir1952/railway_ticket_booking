@@ -9,7 +9,6 @@ import {
   Search,
   TicketCheck,
   Wallet,
-  XCircle,
 } from "lucide-react"
 
 import {

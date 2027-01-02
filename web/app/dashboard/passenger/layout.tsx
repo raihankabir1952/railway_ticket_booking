@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import PassengerSidebar from "@/components/passenger/PassengerSidebar"
 import { authClient } from "@/lib/auth-client"
+import { clearAuthToken } from "@/lib/api/auth-fetch"
 import PassengerHeader from "@/components/passenger/PassengerHeader"
 
 export default function PassengerLayout({
@@ -44,6 +45,7 @@ export default function PassengerLayout({
                 return
             }
 
+            clearAuthToken()
             toast.success("Logged out successfully.")
             router.replace("/")
         } catch (error: unknown) {

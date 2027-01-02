@@ -1,62 +1,27 @@
 
-import { fromNodeHeaders } from "better-auth/node";
-import { type Request, type Response, Router } from "express";
-import { auth } from "../../lib/auth.ts";
+import { type NextFunction, type Request, type Response, Router } from "express";
+import {
+  optionalAuthenticate,
+  type AuthenticatedUser,
+} from "../../middleware/auth.middleware.ts";
 import { chatWithAi } from "./ai.controller.ts";
 
 const router = Router();
 
-const optionalAiAuth = async (
-  req: Request,
+const optionalAiAuth = (
+  _req: Request,
   res: Response,
-  next: () => void,
+  next: NextFunction,
 ) => {
-  res.set("Cache-Control", "no-store");
+  const user: AuthenticatedUser | undefined = res.locals.authUser;
 
-  try {
-    const session = await auth.api.getSession({
-      headers: fromNodeHeaders(req.headers),
-    });
+  res.locals.aiUser = user
+    ? { id: user.id, role: user.role }
+    : { id: null, role: "GUEST" };
 
-    if (!session) {
-      res.locals.aiUser = {
-        id: null,
-        role: "GUEST",
-      };
-      next();
-      return;
-    }
-
-    const role = session.user.role;
-
-    if (
-      role !== "PASSENGER" &&
-      role !== "OPERATOR" &&
-      role !== "ADMIN"
-    ) {
-      res.status(403).json({
-        success: false,
-        message: "Invalid user role.",
-      });
-      return;
-    }
-
-    res.locals.aiUser = {
-      id: session.user.id,
-      role,
-    };
-
-    next();
-  } catch (error) {
-    console.error("AI authentication error:", error);
-
-    res.status(500).json({
-      success: false,
-      message: "Unable to verify user session.",
-    });
-  }
+  next();
 };
 
-router.post("/chat", optionalAiAuth, chatWithAi);
+router.post("/chat", optionalAuthenticate, optionalAiAuth, chatWithAi);
 
 export default router;

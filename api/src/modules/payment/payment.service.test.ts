@@ -17,6 +17,10 @@ import { trainCollection, type Train } from "../train/train.model.ts";
 import { PAID_UNCONFIRMED_NOTICE } from "./payment.constants.ts";
 import { paymentsCollection, type Payment } from "./payment.model.ts";
 import paymentService from "./payment.service.ts";
+import {
+  signSslCommerzPayload,
+  useTestSslCommerzCredentials,
+} from "./payment.test-helpers.ts";
 
 const passengerId = "691f1c2a4f8e5b00123456c0";
 const paymentId = new ObjectId("691f1c2a4f8e5b00123456b1");
@@ -1105,9 +1109,14 @@ test("verified late success with mismatched amount cannot trigger Option A", asy
 });
 
 test("failure callback still transitions only PENDING payments to FAILED", async (t) => {
+  useTestSslCommerzCredentials(t);
   const { state } = setupPaymentHarness(t);
+  const payload = signSslCommerzPayload({
+    tran_id: transactionId,
+    status: "FAILED",
+  });
 
-  const result = await paymentService.failPayment({ transactionId });
+  const result = await paymentService.failPayment({ payload });
 
   assert.equal(result.status, "failed");
   if (result.status !== "failed") return;
@@ -1123,16 +1132,21 @@ test("failure callback still transitions only PENDING payments to FAILED", async
   );
 
   assert.deepEqual(
-    await paymentService.failPayment({ transactionId }),
+    await paymentService.failPayment({ payload }),
     { status: "payment-not-pending" },
   );
   assert.equal(state.updateCalls.length, 1);
 });
 
 test("cancellation callback still transitions only PENDING payments to CANCELLED", async (t) => {
+  useTestSslCommerzCredentials(t);
   const { state } = setupPaymentHarness(t);
+  const payload = signSslCommerzPayload({
+    tran_id: transactionId,
+    status: "CANCELLED",
+  });
 
-  const result = await paymentService.cancelPayment({ transactionId });
+  const result = await paymentService.cancelPayment({ payload });
 
   assert.equal(result.status, "cancelled");
   if (result.status !== "cancelled") return;
@@ -1148,10 +1162,463 @@ test("cancellation callback still transitions only PENDING payments to CANCELLED
   );
 
   assert.deepEqual(
-    await paymentService.cancelPayment({ transactionId }),
+    await paymentService.cancelPayment({ payload }),
     { status: "payment-not-pending" },
   );
   assert.equal(state.updateCalls.length, 1);
+});
+
+test("unverified fail and cancel callbacks cannot mutate a pending payment", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const { state } = setupPaymentHarness(t);
+
+  assert.deepEqual(
+    await paymentService.failPayment({ payload: { tran_id: transactionId } }),
+    { status: "verification-failed" },
+  );
+  assert.deepEqual(
+    await paymentService.cancelPayment({ payload: { tran_id: transactionId } }),
+    { status: "verification-failed" },
+  );
+  assert.equal(state.updateCalls.length, 0);
+  assert.equal(getPayment(state).status, "PENDING");
+});
+
+test("fail and cancel callbacks reject wrong status, amount, currency, store and password", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const { state } = setupPaymentHarness(t);
+
+  assert.deepEqual(
+    await paymentService.failPayment({
+      payload: signSslCommerzPayload({
+        tran_id: transactionId,
+        status: "CANCELLED",
+      }),
+    }),
+    { status: "status-mismatch" },
+  );
+  assert.deepEqual(
+    await paymentService.cancelPayment({
+      payload: signSslCommerzPayload({
+        tran_id: transactionId,
+        status: "FAILED",
+      }),
+    }),
+    { status: "status-mismatch" },
+  );
+  assert.deepEqual(
+    await paymentService.failPayment({
+      payload: signSslCommerzPayload({
+        tran_id: transactionId,
+        status: "FAILED",
+        amount: "1.00",
+      }),
+    }),
+    { status: "amount-mismatch" },
+  );
+  assert.deepEqual(
+    await paymentService.cancelPayment({
+      payload: signSslCommerzPayload({
+        tran_id: transactionId,
+        status: "CANCELLED",
+        currency: "USD",
+      }),
+    }),
+    { status: "currency-mismatch" },
+  );
+  assert.deepEqual(
+    await paymentService.failPayment({
+      payload: signSslCommerzPayload(
+        { tran_id: transactionId, status: "FAILED" },
+        { storePassword: "wrong-password" },
+      ),
+    }),
+    { status: "verification-failed" },
+  );
+  assert.deepEqual(
+    await paymentService.cancelPayment({
+      payload: signSslCommerzPayload(
+        { tran_id: transactionId, status: "CANCELLED" },
+        { storeId: "other-store" },
+      ),
+    }),
+    { status: "verification-failed" },
+  );
+
+  assert.equal(state.updateCalls.length, 0);
+  assert.equal(getPayment(state).status, "PENDING");
+});
+
+test("a successful payment cannot be downgraded by verified fail or cancel callbacks", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const payment = makePayment({
+    status: "SUCCEEDED",
+    providerValidationId: validationId,
+  });
+  const { state } = setupPaymentHarness(t, {
+    payment,
+    booking: makeBooking({ status: "CONFIRMED" }),
+  });
+
+  assert.deepEqual(
+    await paymentService.failPayment({
+      payload: signSslCommerzPayload({
+        tran_id: transactionId,
+        status: "FAILED",
+      }),
+    }),
+    { status: "payment-not-pending" },
+  );
+  assert.deepEqual(
+    await paymentService.cancelPayment({
+      payload: signSslCommerzPayload({
+        tran_id: transactionId,
+        status: "CANCELLED",
+      }),
+    }),
+    { status: "payment-not-pending" },
+  );
+
+  assert.equal(state.updateCalls.length, 0);
+  assert.equal(getPayment(state).status, "SUCCEEDED");
+  assert.equal(getBooking(state).status, "CONFIRMED");
+});
+
+test("a successful payment cannot be downgraded by a verified IPN failure or cancellation", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const payment = makePayment({
+    status: "SUCCEEDED",
+    providerValidationId: validationId,
+  });
+  const { state } = setupPaymentHarness(t, {
+    payment,
+    booking: makeBooking({ status: "CONFIRMED" }),
+  });
+
+  assert.deepEqual(
+    await paymentService.processIpnNotification(
+      signSslCommerzPayload({ tran_id: transactionId, status: "FAILED" }),
+    ),
+    { status: "no-op", duplicate: true },
+  );
+  assert.deepEqual(
+    await paymentService.processIpnNotification(
+      signSslCommerzPayload({ tran_id: transactionId, status: "CANCELLED" }),
+    ),
+    { status: "no-op", duplicate: true },
+  );
+
+  assert.equal(state.updateCalls.length, 0);
+  assert.equal(getPayment(state).status, "SUCCEEDED");
+  assert.equal(getBooking(state).status, "CONFIRMED");
+});
+
+test("fail and cancel callbacks report payment-not-pending when the conditional update loses a race", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const { state } = setupPaymentHarness(t);
+  state.rejectPaymentUpdates = true;
+
+  assert.deepEqual(
+    await paymentService.failPayment({
+      payload: signSslCommerzPayload({
+        tran_id: transactionId,
+        status: "FAILED",
+      }),
+    }),
+    { status: "payment-not-pending" },
+  );
+  assert.deepEqual(
+    await paymentService.cancelPayment({
+      payload: signSslCommerzPayload({
+        tran_id: transactionId,
+        status: "CANCELLED",
+      }),
+    }),
+    { status: "payment-not-pending" },
+  );
+
+  assert.equal(state.updateCalls.length, 2);
+  assert.equal(getPayment(state).status, "PENDING");
+});
+
+test("verified success notification confirms the booking and passes signed amount/currency to verifyPayment", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const { state } = setupPaymentHarness(t);
+
+  const result = await paymentService.processSuccessNotification(
+    signSslCommerzPayload({
+      tran_id: transactionId,
+      val_id: validationId,
+    }),
+  );
+
+  assert.equal(result.status, "verified");
+  if (result.status !== "verified") return;
+
+  assert.equal(result.outcome, "CONFIRMED");
+  assert.equal(result.duplicate, false);
+  assert.equal(getPayment(state).status, "SUCCEEDED");
+  assert.equal(getBooking(state).status, "CONFIRMED");
+  assert.equal(state.validationCalls.length, 1);
+  assert.deepEqual(state.validationCalls[0], { val_id: validationId });
+});
+
+test("success notification with invalid, missing, or tampered signature is rejected before any write", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const { state } = setupPaymentHarness(t);
+  const signed = signSslCommerzPayload({
+    tran_id: transactionId,
+    val_id: validationId,
+  });
+  const tampered = { ...signed, amount: "1.00" };
+  const wrongPassword = signSslCommerzPayload(
+    { tran_id: transactionId, val_id: validationId },
+    { storePassword: "wrong-password" },
+  );
+  const wrongStore = signSslCommerzPayload(
+    { tran_id: transactionId, val_id: validationId },
+    { storeId: "other-store" },
+  );
+  const { verify_sign: _sign, verify_sign_sha2: _sha2, ...missingSignature } =
+    signed;
+
+  for (const payload of [
+    tampered,
+    wrongPassword,
+    wrongStore,
+    missingSignature,
+    { tran_id: transactionId, val_id: validationId },
+  ]) {
+    assert.deepEqual(
+      await paymentService.processSuccessNotification(payload),
+      { status: "verification-failed" },
+    );
+  }
+
+  assert.equal(state.updateCalls.length, 0);
+  assert.equal(state.transactionCount, 0);
+  assert.equal(state.validationCalls.length, 0);
+  assert.equal(getPayment(state).status, "PENDING");
+  assert.equal(getBooking(state).status, "PENDING_PAYMENT");
+});
+
+test("success notification accepts a SHA-256-only signature", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const { state } = setupPaymentHarness(t);
+  const { verify_sign: _sign, ...signedSha2Only } = signSslCommerzPayload({
+    tran_id: transactionId,
+    val_id: validationId,
+  });
+
+  const result = await paymentService.processSuccessNotification(
+    signedSha2Only,
+  );
+
+  assert.equal(result.status, "verified");
+  assert.equal(getBooking(state).status, "CONFIRMED");
+});
+
+test("verified success notification rejects signed amount and currency mismatches", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const { state } = setupPaymentHarness(t);
+
+  assert.deepEqual(
+    await paymentService.processSuccessNotification(
+      signSslCommerzPayload({
+        tran_id: transactionId,
+        val_id: validationId,
+        amount: "1.00",
+      }),
+    ),
+    { status: "amount-mismatch" },
+  );
+  assert.deepEqual(
+    await paymentService.processSuccessNotification(
+      signSslCommerzPayload({
+        tran_id: transactionId,
+        val_id: validationId,
+        currency: "USD",
+      }),
+    ),
+    { status: "currency-mismatch" },
+  );
+
+  assert.equal(state.validationCalls.length, 0);
+  assert.equal(state.updateCalls.length, 0);
+  assert.equal(getPayment(state).status, "PENDING");
+});
+
+test("verified IPN success confirms once and duplicate IPN is a no-op", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const { state } = setupPaymentHarness(t);
+  const payload = signSslCommerzPayload({
+    tran_id: transactionId,
+    val_id: validationId,
+  });
+
+  const first = await paymentService.processIpnNotification(payload);
+
+  assert.equal(first.status, "verified");
+  if (first.status !== "verified") return;
+  assert.equal(first.outcome, "CONFIRMED");
+  assert.equal(first.duplicate, false);
+
+  const second = await paymentService.processIpnNotification(payload);
+
+  assert.equal(second.status, "verified");
+  if (second.status !== "verified") return;
+  assert.equal(second.outcome, "CONFIRMED");
+  assert.equal(second.duplicate, true);
+
+  assert.equal(state.transactionCount, 1);
+  assert.equal(state.validationCalls.length, 1);
+  assert.equal(
+    state.updateCalls.filter((call) => call.collection === "payments")
+      .length,
+    1,
+  );
+  assert.equal(
+    state.updateCalls.filter((call) => call.collection === "bookings")
+      .length,
+    1,
+  );
+  assert.equal(getPayment(state).status, "SUCCEEDED");
+  assert.equal(getBooking(state).status, "CONFIRMED");
+});
+
+test("IPN rejects unverified payloads and ignores verified unknown or non-terminal statuses", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const { state } = setupPaymentHarness(t);
+
+  assert.deepEqual(
+    await paymentService.processIpnNotification({
+      tran_id: transactionId,
+      status: "VALID",
+      val_id: validationId,
+      amount: "250.00",
+      currency: "BDT",
+    }),
+    { status: "verification-failed" },
+  );
+
+  assert.deepEqual(
+    await paymentService.processIpnNotification(
+      signSslCommerzPayload({
+        tran_id: transactionId,
+        status: "EXPIRED",
+        val_id: "",
+      }),
+    ),
+    { status: "no-op", duplicate: false },
+  );
+
+  assert.deepEqual(
+    await paymentService.processIpnNotification(
+      signSslCommerzPayload({
+        tran_id: "UNKNOWN-TRANSACTION",
+        status: "VALID",
+        val_id: validationId,
+      }),
+    ),
+    { status: "no-op", duplicate: false },
+  );
+
+  assert.equal(state.updateCalls.length, 0);
+  assert.equal(state.transactionCount, 0);
+  assert.equal(state.validationCalls.length, 0);
+  assert.equal(getPayment(state).status, "PENDING");
+});
+
+test("verified IPN failure transitions only pending payments once", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const { state } = setupPaymentHarness(t);
+  const payload = signSslCommerzPayload({
+    tran_id: transactionId,
+    status: "FAILED",
+  });
+
+  assert.deepEqual(
+    await paymentService.processIpnNotification(payload),
+    { status: "no-op", duplicate: false },
+  );
+  assert.equal(getPayment(state).status, "FAILED");
+
+  assert.deepEqual(
+    await paymentService.processIpnNotification(payload),
+    { status: "no-op", duplicate: true },
+  );
+  assert.equal(state.updateCalls.length, 1);
+});
+
+test("verified IPN cancellation transitions only pending payments once", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const { state } = setupPaymentHarness(t);
+  const payload = signSslCommerzPayload({
+    tran_id: transactionId,
+    status: "CANCELLED",
+  });
+
+  assert.deepEqual(
+    await paymentService.processIpnNotification(payload),
+    { status: "no-op", duplicate: false },
+  );
+  assert.equal(getPayment(state).status, "CANCELLED");
+  assert.equal(state.updateCalls.length, 1);
+
+  assert.deepEqual(
+    await paymentService.processIpnNotification(payload),
+    { status: "no-op", duplicate: true },
+  );
+  assert.equal(state.updateCalls.length, 1);
+});
+
+test("verified IPN with invalid signed payload fields is rejected without writes", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const { state } = setupPaymentHarness(t);
+
+  assert.deepEqual(
+    await paymentService.processIpnNotification(
+      signSslCommerzPayload({
+        tran_id: transactionId,
+        status: "VALID",
+        val_id: "",
+      }),
+    ),
+    { status: "invalid-payload" },
+  );
+  assert.deepEqual(
+    await paymentService.processIpnNotification(
+      signSslCommerzPayload({
+        tran_id: transactionId,
+        status: "VALID",
+        val_id: validationId,
+        amount: "",
+      }),
+    ),
+    { status: "invalid-payload" },
+  );
+
+  assert.equal(state.updateCalls.length, 0);
+  assert.equal(state.validationCalls.length, 0);
+});
+
+test("IPN success transaction failure rolls back so retries remain safe", async (t) => {
+  useTestSslCommerzCredentials(t);
+  const { state } = setupPaymentHarness(t);
+  state.rejectPaymentUpdates = true;
+
+  await assert.rejects(
+    paymentService.processIpnNotification(
+      signSslCommerzPayload({
+        tran_id: transactionId,
+        val_id: validationId,
+      }),
+    ),
+    /Payment confirmation failed/,
+  );
+
+  assert.equal(getPayment(state).status, "PENDING");
+  assert.equal(getBooking(state).status, "PENDING_PAYMENT");
 });
 
 function fakeResultCursor<T>(docs: T[]): FindCursor<T> {

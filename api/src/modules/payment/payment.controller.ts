@@ -1,35 +1,26 @@
 
 import type { Request, Response } from "express";
-import { fromNodeHeaders } from "better-auth/node";
+import type { AuthenticatedUser } from "../../middleware/auth.middleware.ts";
 
 import {
   buildPaginationMeta,
   parsePagination,
 } from "../../lib/pagination.ts";
 import paymentService from "./payment.service.ts";
-
-// Load Better Auth lazily so importing the payment callback handlers does not
-// initialize the auth adapter and its database client as a side effect.
-const getAuth = async () => {
-  const { auth } = await import("../../lib/auth.ts");
-  return auth;
-};
+import { requireEnvUrl } from "../../config/env.ts";
 
 
 const getMyPayments = async (req: Request, res: Response) => {
   try {
-    const auth = await getAuth();
-    const session = await auth.api.getSession({
-      headers: fromNodeHeaders(req.headers),
-    })
+    const user: AuthenticatedUser | undefined = res.locals.authUser;
 
-    if (!session?.user?.id) {
+    if (!user?.id) {
       return res.status(401).send({
         message: "Please login first.",
       })
     }
 
-    if (session.user.role !== "PASSENGER") {
+    if (user.role !== "PASSENGER") {
       return res.status(403).send({
         message: "Passenger access required.",
       })
@@ -44,7 +35,7 @@ const getMyPayments = async (req: Request, res: Response) => {
     const { page, limit } = pagination.params
 
     const result = await paymentService.getMyPayments(
-      session.user.id,
+      user.id,
       page,
       limit,
     )
@@ -67,45 +58,51 @@ const getMyPayments = async (req: Request, res: Response) => {
 
 const startPayment = async (req: Request, res: Response) => {
   try {
-    // 1. Get logged-in user session
-    const auth = await getAuth();
-    const session = await auth.api.getSession({
-      headers: fromNodeHeaders(req.headers),
-    });
+    // 1. Get authenticated user
+    const user: AuthenticatedUser | undefined = res.locals.authUser;
 
-    if (!session?.user?.id) {
+    if (!user?.id) {
       return res.status(401).send({
         message: "Please login to make payment.",
       });
     }
 
     // 2. Only passengers can make payment
-    if (session.user.role !== "PASSENGER") {
+    if (user.role !== "PASSENGER") {
       return res.status(403).send({
         message: "Only passengers can make payment.",
       });
     }
 
-    // 3. Check customer information
+    // 3. Load persisted customer information (JWT auth only carries id,
+    // email, and role).
+    const customer = await paymentService.loadPaymentCustomer(user.id);
+
+    if (!customer) {
+      return res.status(401).send({
+        message: "Please login to make payment.",
+      });
+    }
+
     console.log("Payment customer field check:", {
-      name: Boolean(session.user.name?.trim()),
-      email: Boolean(session.user.email?.trim()),
-      phoneNumber: Boolean(session.user.phoneNumber?.trim()),
-      address: Boolean(session.user.address?.trim()),
-      city: Boolean(session.user.city?.trim()),
+      name: Boolean(customer.name?.trim()),
+      email: Boolean(customer.email?.trim()),
+      phoneNumber: Boolean(customer.phoneNumber?.trim()),
+      address: Boolean(customer.address?.trim()),
+      city: Boolean(customer.city?.trim()),
     });
 
-    // 3. Start payment
+    // 4. Start payment
     const result = await paymentService.startPayment({
       bookingId: req.body.bookingId,
-      passengerId: session.user.id,
+      passengerId: user.id,
 
       customer: {
-        name: session.user.name,
-        email: session.user.email,
-        phoneNumber: session.user.phoneNumber,
-        address: session.user.address ?? undefined,
-        city: session.user.city ?? undefined,
+        name: customer.name,
+        email: customer.email,
+        phoneNumber: customer.phoneNumber,
+        address: customer.address ?? undefined,
+        city: customer.city ?? undefined,
       },
     });
 
@@ -164,26 +161,17 @@ const startPayment = async (req: Request, res: Response) => {
   }
 };
 
+const sendProviderVerificationFailure = (res: Response) =>
+  res.status(401).send({
+    code: "PROVIDER_VERIFICATION_FAILED",
+    message: "Provider verification failed.",
+  });
+
 const successCallback = async (req: Request, res: Response) => {
   try {
-    const { val_id, tran_id } = req.body;
-
-    if (
-      typeof val_id !== "string" ||
-      typeof tran_id !== "string" ||
-      !val_id ||
-      !tran_id
-    ) {
-      return res.status(400).send({
-        message: "Missing payment validation information.",
-      });
-    }
-
-    // Verify payment and confirm booking
-    const result = await paymentService.verifyPayment({
-      valId: val_id,
-      transactionId: tran_id,
-    });
+    const result = await paymentService.processSuccessNotification(
+      req.body ?? {},
+    );
 
     switch (result.status) {
       case "verified":
@@ -191,13 +179,23 @@ const successCallback = async (req: Request, res: Response) => {
           result.outcome === "CONFIRMED" ||
           result.outcome === "PAID_UNCONFIRMED"
         ) {
+          const webUrl = requireEnvUrl("WEB_URL");
           return res.redirect(
-            `${process.env.WEB_URL}/payment/success?paymentId=${result.paymentId}`,
+            `${webUrl}/payment/success?paymentId=${result.paymentId}`,
           );
         }
 
         return res.status(409).send({
           message: "Payment is not linked to a confirmable booking.",
+        });
+
+      case "verification-failed":
+        return sendProviderVerificationFailure(res);
+
+      case "invalid-payload":
+      case "status-mismatch":
+        return res.status(400).send({
+          message: "Missing payment validation information.",
         });
 
       case "payment-not-found":
@@ -245,23 +243,32 @@ const successCallback = async (req: Request, res: Response) => {
 //fail payment 
 const failCallback = async (req: Request, res: Response) => {
   try {
-    const { tran_id } = req.body;
-
-    if (typeof tran_id !== "string" || !tran_id) {
-      return res.status(400).send({
-        message: "Missing transaction ID.",
-      });
-    }
-
     const result = await paymentService.failPayment({
-      transactionId: tran_id,
+      payload: req.body ?? {},
     });
 
     switch (result.status) {
-      case "failed":
+      case "failed": {
+        const webUrl = requireEnvUrl("WEB_URL");
         return res.redirect(
-          `${process.env.WEB_URL}/payment/failed?bookingId=${result.bookingId}&paymentId=${result.paymentId}`,
+          `${webUrl}/payment/failed?bookingId=${result.bookingId}&paymentId=${result.paymentId}`,
         );
+      }
+
+      case "verification-failed":
+        return sendProviderVerificationFailure(res);
+
+      case "invalid-payload":
+      case "status-mismatch":
+        return res.status(400).send({
+          message: "Invalid payment failure callback.",
+        });
+
+      case "amount-mismatch":
+      case "currency-mismatch":
+        return res.status(400).send({
+          message: "Payment verification failed.",
+        });
 
       case "payment-not-found":
         return res.status(404).send({
@@ -285,23 +292,32 @@ const failCallback = async (req: Request, res: Response) => {
 // Cancel Callback
 const cancelCallback = async (req: Request, res: Response) => {
   try {
-    const { tran_id } = req.body;
-
-    if (typeof tran_id !== "string" || !tran_id) {
-      return res.status(400).send({
-        message: "Missing transaction ID.",
-      });
-    }
-
     const result = await paymentService.cancelPayment({
-      transactionId: tran_id,
+      payload: req.body ?? {},
     });
 
     switch (result.status) {
-      case "cancelled":
+      case "cancelled": {
+        const webUrl = requireEnvUrl("WEB_URL");
         return res.redirect(
-          `${process.env.WEB_URL}/payment/cancel?bookingId=${result.bookingId}&paymentId=${result.paymentId}`,
+          `${webUrl}/payment/cancel?bookingId=${result.bookingId}&paymentId=${result.paymentId}`,
         );
+      }
+
+      case "verification-failed":
+        return sendProviderVerificationFailure(res);
+
+      case "invalid-payload":
+      case "status-mismatch":
+        return res.status(400).send({
+          message: "Invalid payment cancellation callback.",
+        });
+
+      case "amount-mismatch":
+      case "currency-mismatch":
+        return res.status(400).send({
+          message: "Payment verification failed.",
+        });
 
       case "payment-not-found":
         return res.status(404).send({
@@ -321,31 +337,79 @@ const cancelCallback = async (req: Request, res: Response) => {
     });
   }
 };
+
+const ipnCallback = async (req: Request, res: Response) => {
+  try {
+    const result = await paymentService.processIpnNotification(
+      req.body ?? {},
+    );
+
+    switch (result.status) {
+      case "verification-failed":
+        return sendProviderVerificationFailure(res);
+
+      case "invalid-payload":
+        return res.status(400).send({
+          message: "Invalid payment notification.",
+        });
+
+      case "verified":
+        return res.status(200).send({
+          received: true,
+          duplicate: result.duplicate,
+          outcome: result.outcome,
+        });
+
+      case "no-op":
+        return res.status(200).send({
+          received: true,
+          duplicate: result.duplicate,
+          outcome: "NO_OP",
+        });
+
+      case "validation-failed":
+      case "transaction-mismatch":
+      case "amount-mismatch":
+      case "currency-mismatch":
+        return res.status(400).send({
+          message: "Payment verification failed.",
+        });
+
+      case "risk-review":
+        return res.status(202).send({
+          message: "Payment requires manual review.",
+        });
+    }
+  } catch (error) {
+    console.error("Payment IPN error:", error);
+
+    return res.status(500).send({
+      message: "Failed to process payment notification.",
+    });
+  }
+};
 //operator bookinf
 const getOperatorBookingSummary = async (
   req: Request,
   res: Response,
 ) => {
   try {
-    const auth = await getAuth();
-    const session = await auth.api.getSession({
-      headers: fromNodeHeaders(req.headers),
-    });
+    const user: AuthenticatedUser | undefined = res.locals.authUser;
 
-    if (!session?.user?.id) {
+    if (!user?.id) {
       return res.status(401).send({
         message: "Please login first.",
       });
     }
 
-    if (session.user.role !== "OPERATOR") {
+    if (user.role !== "OPERATOR") {
       return res.status(403).send({
         message: "Operator access required.",
       });
     }
 
     const summary = await paymentService.getOperatorBookingSummary(
-      session.user.id,
+      user.id,
     );
 
     return res.status(200).send({
@@ -366,24 +430,21 @@ const getOperatorDashboardAnalytics = async (
   res: Response,
 ) => {
   try {
-    const auth = await getAuth();
-    const session = await auth.api.getSession({
-      headers: fromNodeHeaders(req.headers),
-    });
+    const user: AuthenticatedUser | undefined = res.locals.authUser;
 
-    if (!session?.user?.id) {
+    if (!user?.id) {
       return res.status(401).send({
         message: "Please login first.",
       });
     }
 
-    if (session.user.role !== "OPERATOR") {
+    if (user.role !== "OPERATOR") {
       return res.status(403).send({
         message: "Operator access required.",
       });
     }
 
-    const operatorId = session.user.id;
+    const operatorId = user.id;
 
     const [summary, monthlySummary, topRevenueTrains] =
       await Promise.all([
@@ -414,18 +475,15 @@ const getAdminDashboardAnalytics = async (
   res: Response,
 ) => {
   try {
-    const auth = await getAuth();
-    const session = await auth.api.getSession({
-      headers: fromNodeHeaders(req.headers),
-    });
+    const user: AuthenticatedUser | undefined = res.locals.authUser;
 
-    if (!session?.user?.id) {
+    if (!user?.id) {
       return res.status(401).send({
         message: "Please login first.",
       });
     }
 
-    if (session.user.role !== "ADMIN") {
+    if (user.role !== "ADMIN") {
       return res.status(403).send({
         message: "Admin access required.",
       });
@@ -480,6 +538,7 @@ export default {
   successCallback,
   failCallback,
   cancelCallback,
+  ipnCallback,
   getAllPayments,
   getOperatorBookingSummary,
   getMyPayments,

@@ -151,7 +151,7 @@ function FailedContent() {
             </h1>
 
             <p className="mx-auto mt-4 max-w-sm text-sm leading-6 text-rose-50">
-              We couldn't complete your payment. Don't worry, you can review
+              We couldn&apos;t complete your payment. Don&apos;t worry, you can review
               your booking and try again.
             </p>
           </div>

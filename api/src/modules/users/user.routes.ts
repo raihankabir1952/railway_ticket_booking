@@ -1,54 +1,40 @@
-import { fromNodeHeaders } from "better-auth/node";
 import { type NextFunction, type Request, type Response, Router } from "express";
-import { auth } from "../../lib/auth.ts";
+import {
+  authenticate,
+  requireRole,
+  type AuthenticatedUser,
+} from "../../middleware/auth.middleware.ts";
 import userController from "./user.controller.ts";
 
 export const userRouter = Router();
 
-const requireAdmin = async (
-  req: Request,
+const setAdminUserId = (
+  _req: Request,
   res: Response,
   next: NextFunction,
 ) => {
-  res.set("Cache-Control", "no-store");
-
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(req.headers),
-  });
-
-  if (!session) {
-    res.status(401).json({ error: "Authentication required" });
-    return;
-  }
-
-  if (session.user.role !== "ADMIN") {
-    res.status(403).json({ error: "Admin access required" });
-    return;
-  }
-
-  res.locals.adminUserId = session.user.id;
+  const user: AuthenticatedUser = res.locals.authUser;
+  res.locals.adminUserId = user.id;
   next();
 };
 
-const requireSessionUser = async (
-  req: Request,
+const setSessionUserId = (
+  _req: Request,
   res: Response,
   next: NextFunction,
 ) => {
-  res.set("Cache-Control", "no-store");
-
-  const session = await auth.api.getSession({
-    headers: fromNodeHeaders(req.headers),
-  });
-
-  if (!session?.user?.id) {
-    res.status(401).json({ error: "Authentication required" });
-    return;
-  }
-
-  res.locals.sessionUserId = session.user.id;
+  const user: AuthenticatedUser = res.locals.authUser;
+  res.locals.sessionUserId = user.id;
   next();
 };
+
+const requireAdmin = [
+  authenticate,
+  requireRole("ADMIN"),
+  setAdminUserId,
+];
+
+const requireSessionUser = [authenticate, setSessionUserId];
 
 // Self-service profile: the identity always comes from the session, never
 // from the request body.
