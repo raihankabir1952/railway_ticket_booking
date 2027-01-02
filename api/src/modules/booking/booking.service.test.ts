@@ -367,6 +367,8 @@ test("filters an operator's bookings by search and status while paginating", asy
         trainFilter = filter;
         return fakeCursor({}, trains);
     });
+
+
     t.mock.method(
         userCollection,
         "find",
@@ -436,6 +438,131 @@ test("filters an operator's bookings by search and status while paginating", asy
     assert.equal(result.items[0]?.passengerName, "Rahim Hossain");
     assert.equal(result.items[0]?.trainName, "Subarna Express");
     assert.equal(result.items[0]?.paymentStatus, "NOT_INITIATED");
+});
+
+test("admin history maps passenger and booking details with search, filters and pagination", async (t) => {
+    const passengerObjectId = new ObjectId("691f1c2a4f8e5b00123456c1");
+    const trainId = "691f1c2a4f8e5b00123456a1";
+    const bookings = [
+        makeBooking({
+            _id: new ObjectId("691f1c2a4f8e5b00123456aa"),
+            passengerId: passengerObjectId.toString(),
+            trainId,
+            journeyDate: "2027-01-03",
+            createdAt: new Date("2027-01-02T10:01:00.000Z"),
+        }),
+        makeBooking({
+            _id: new ObjectId("691f1c2a4f8e5b00123456ab"),
+            passengerId: passengerObjectId.toString(),
+            trainId,
+            journeyDate: "2027-01-03",
+            createdAt: new Date("2027-01-02T10:02:00.000Z"),
+        }),
+        makeBooking({
+            _id: new ObjectId("691f1c2a4f8e5b00123456ac"),
+            passengerId: passengerObjectId.toString(),
+            trainId,
+            journeyDate: "2027-01-03",
+            createdAt: new Date("2027-01-02T10:03:00.000Z"),
+        }),
+    ];
+    const paymentDocs = [
+        makePayment({ bookingId: bookings[0]!._id, status: "FAILED" }),
+        makePayment({ bookingId: bookings[1]!._id, status: "SUCCEEDED" }),
+        makePayment({ bookingId: bookings[2]!._id, status: "SUCCEEDED" }),
+    ];
+    const bookingFindCalls: unknown[] = [];
+    const userFindCalls: Array<{ filter: unknown; options?: unknown }> = [];
+    const trainFindCalls: Array<{ filter: unknown; options?: unknown }> = [];
+    let paymentFindCall = 0;
+
+    t.mock.method(bookingCollection, "find", (filter: Filter<Booking>) => {
+        bookingFindCalls.push(filter);
+        return fakeCursor({}, bookings);
+    });
+    t.mock.method(
+        userCollection,
+        "find",
+        (filter: Filter<User>, options?: { projection?: unknown }) => {
+            userFindCalls.push({ filter, options });
+            return fakeCursor(
+                {},
+                options?.projection
+                    ? [{ _id: passengerObjectId }]
+                    : [{
+                          _id: passengerObjectId,
+                          name: "Rahim Hossain",
+                          email: "rahim@example.com",
+                      }],
+            );
+        },
+    );
+    t.mock.method(
+        trainCollection,
+        "find",
+        (filter: Filter<Train>, options?: { projection?: unknown }) => {
+            trainFindCalls.push({ filter, options });
+            return fakeCursor(
+                {},
+                options?.projection
+                    ? [makeTrain({ _id: trainId })]
+                    : [makeTrain({
+                          _id: trainId,
+                          name: "Subarna Express",
+                          number: "701",
+                      })],
+            );
+        },
+    );
+    t.mock.method(paymentsCollection, "find", () => {
+        paymentFindCall += 1;
+        return fakeCursor(
+            {},
+            paymentFindCall === 1
+                ? paymentDocs
+                : [paymentDocs[1]!],
+        );
+    });
+
+    const result = await bookingService.getAdminBookings({
+        page: 2,
+        limit: 1,
+        search: "rahim",
+        journeyDate: "2027-01-03",
+        train: "subar",
+        paymentStatus: "SUCCEEDED",
+        status: "CONFIRMED",
+    });
+
+    assert.deepEqual(bookingFindCalls[0], {
+        journeyDate: "2027-01-03",
+        trainId: { $in: [trainId] },
+        status: "CONFIRMED",
+        $or: [{
+            passengerId: { $in: [passengerObjectId.toString()] },
+        }],
+    });
+    assert.deepEqual(userFindCalls[0]?.filter, {
+        $or: [
+            { name: { $regex: "rahim", $options: "i" } },
+            { email: { $regex: "rahim", $options: "i" } },
+        ],
+    });
+    assert.deepEqual(trainFindCalls[0]?.filter, {
+        $or: [
+            { name: { $regex: "subar", $options: "i" } },
+            { number: { $regex: "subar", $options: "i" } },
+        ],
+    });
+    assert.equal(result.total, 2);
+    assert.equal(result.items.length, 1);
+    assert.equal(result.items[0]?.id, bookings[1]?._id.toString());
+    assert.equal(result.items[0]?.passengerName, "Rahim Hossain");
+    assert.equal(result.items[0]?.passengerEmail, "rahim@example.com");
+    assert.equal(result.items[0]?.trainName, "Subarna Express");
+    assert.equal(result.items[0]?.paymentStatus, "SUCCEEDED");
+    assert.equal(result.items[0]?.bookingStatus, "CONFIRMED");
+    assert.deepEqual(result.items[0]?.seatNumbers, []);
 });
 
 test("returns an empty page without querying bookings when the operator has no trains", async (t) => {

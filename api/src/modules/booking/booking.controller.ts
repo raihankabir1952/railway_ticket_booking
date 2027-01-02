@@ -18,6 +18,14 @@ const BOOKING_STATUSES: readonly BookingStatus[] = [
 ];
 
 const PAYMENT_FILTERS = ["PAID", "UNPAID"] as const;
+const ADMIN_PAYMENT_STATUSES = [
+    "PENDING",
+    "SUCCEEDED",
+    "FAILED",
+    "CANCELLED",
+    "EXPIRED",
+    "NOT_INITIATED",
+] as const;
 
 type PaymentFilter = (typeof PAYMENT_FILTERS)[number];
 
@@ -222,6 +230,100 @@ const getOperatorBookings = async (
   }
 };
 
+const getAdminBookings = async (req: Request, res: Response) => {
+    try {
+        const user: AuthenticatedUser | undefined = res.locals.authUser;
+
+        if (!user?.id) {
+            return res.status(401).send({ message: "Authentication required." });
+        }
+        if (user.role !== "ADMIN") {
+            return res.status(403).send({ message: "Admin access required." });
+        }
+
+        const pagination = parsePagination(req.query);
+        if (pagination.status === "invalid") {
+            return res.status(400).send({ message: pagination.message });
+        }
+
+        const search = readOptionalQuery(req.query.search);
+        const journeyDate = readOptionalQuery(req.query.journeyDate);
+        const train = readOptionalQuery(req.query.train);
+        const paymentStatus = readOptionalQuery(req.query.paymentStatus);
+        const status = readOptionalQuery(req.query.status);
+
+        if (
+            search === null ||
+            journeyDate === null ||
+            train === null ||
+            paymentStatus === null ||
+            status === null
+        ) {
+            return res.status(400).send({
+                message: "Query filters must be single string values.",
+            });
+        }
+        if (
+            journeyDate !== undefined &&
+            !/^\d{4}-\d{2}-\d{2}$/.test(journeyDate)
+        ) {
+            return res.status(400).send({
+                message: "journeyDate must use YYYY-MM-DD.",
+            });
+        }
+        if (
+            paymentStatus !== undefined &&
+            !(ADMIN_PAYMENT_STATUSES as readonly string[]).includes(
+                paymentStatus,
+            )
+        ) {
+            return res.status(400).send({
+                message: "paymentStatus is invalid.",
+            });
+        }
+        if (
+            status !== undefined &&
+            !BOOKING_STATUSES.includes(status as BookingStatus)
+        ) {
+            return res.status(400).send({
+                message: "status is invalid.",
+            });
+        }
+
+        const result = await bookingService.getAdminBookings({
+            ...pagination.params,
+            ...(search !== undefined ? { search } : {}),
+            ...(journeyDate !== undefined ? { journeyDate } : {}),
+            ...(train !== undefined ? { train } : {}),
+            ...(paymentStatus !== undefined
+                ? {
+                      paymentStatus:
+                          paymentStatus as
+                              | (typeof ADMIN_PAYMENT_STATUSES)[number],
+                  }
+                : {}),
+            ...(status !== undefined
+                ? { status: status as BookingStatus }
+                : {}),
+        });
+
+        return res.status(200).send({
+            message: "Admin booking history retrieved successfully.",
+            data: result.items,
+            pagination: buildPaginationMeta(
+                pagination.params.page,
+                pagination.params.limit,
+                result.total,
+            ),
+        });
+    } catch (error) {
+        console.error("Get admin bookings error:", error);
+        return res.status(500).send({
+            message: "Failed to retrieve admin booking history.",
+        });
+    }
+};
+
 
 const getMyBookings = async (req: Request, res: Response) => {
   try {
@@ -394,6 +496,7 @@ export default {
     createBooking,
     getOperatorBookingCount,
     getOperatorBookings,
+    getAdminBookings,
     getMyBookings,
     downloadTicket,
 };

@@ -457,6 +457,23 @@ export interface OperatorBookingsQuery {
     status?: BookingStatus;
 }
 
+export interface AdminBookingsQuery {
+    page: number;
+    limit: number;
+    search?: string;
+    journeyDate?: string;
+    train?: string;
+    paymentStatus?: PaymentTransactionStatus | "NOT_INITIATED";
+    status?: BookingStatus;
+}
+
+type PaymentTransactionStatus =
+    | "PENDING"
+    | "SUCCEEDED"
+    | "FAILED"
+    | "CANCELLED"
+    | "EXPIRED";
+
 function escapeRegExp(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -493,6 +510,8 @@ const getOperatorBookings = async (
             $regex: escapeRegExp(trimmedSearch),
             $options: "i",
         };
+
+
 
         const normalizedSearch = trimmedSearch.toLowerCase();
 
@@ -612,6 +631,191 @@ const getOperatorBookings = async (
                 paymentStatus: payment?.status ?? "NOT_INITIATED",
 
                 createdAt: booking.createdAt,
+            };
+        }),
+        total,
+    };
+};
+
+/**
+ * Admin booking history. Searches and filters happen in MongoDB where
+ * possible; payment-status filtering uses the latest payment per booking,
+ * matching passenger history semantics.
+ */
+const getAdminBookings = async (query: AdminBookingsQuery) => {
+    const {
+        page,
+        limit,
+        search,
+        journeyDate,
+        train,
+        paymentStatus,
+        status,
+    } = query;
+    const filter: Filter<Booking> = {};
+
+    if (journeyDate) filter.journeyDate = journeyDate;
+    if (train) {
+        const pattern = {
+            $regex: escapeRegExp(train),
+            $options: "i",
+        };
+        const matchingTrains = await trainCollection
+            .find({
+                $or: [{ name: pattern }, { number: pattern }],
+            }, { projection: { _id: 1 } })
+            .toArray();
+        filter.trainId = {
+            $in: matchingTrains.map((matchingTrain) =>
+                matchingTrain._id,
+            ),
+        };
+    }
+    if (status) filter.status = status;
+
+    const trimmedSearch = search?.trim();
+
+    if (trimmedSearch) {
+        const pattern = {
+            $regex: escapeRegExp(trimmedSearch),
+            $options: "i",
+        };
+        const matchingUsers = await userCollection
+            .find({
+                $or: [{ name: pattern }, { email: pattern }],
+            }, { projection: { _id: 1 } })
+            .toArray();
+        const matchingPassengerIds = matchingUsers.map((user) =>
+            user._id.toString(),
+        );
+        const bookingIdSearch = ObjectId.isValid(trimmedSearch)
+            ? new ObjectId(trimmedSearch)
+            : null;
+        const or: Filter<Booking>[] = [
+            { passengerId: { $in: matchingPassengerIds } },
+        ];
+
+        if (bookingIdSearch) or.push({ _id: bookingIdSearch });
+        filter.$or = or;
+    }
+
+    let matchingBookings = await bookingCollection.find(filter).toArray();
+
+    if (paymentStatus) {
+        const bookingIds = matchingBookings.map((booking) => booking._id);
+        const payments = bookingIds.length
+            ? await paymentsCollection
+                  .find({ bookingId: { $in: bookingIds } })
+                  .sort({ createdAt: -1, _id: -1 })
+                  .toArray()
+            : [];
+        const latestPaymentByBooking = new Map<
+            string,
+            (typeof payments)[number]
+        >();
+
+        for (const payment of payments) {
+            const bookingId = payment.bookingId.toString();
+            if (!latestPaymentByBooking.has(bookingId)) {
+                latestPaymentByBooking.set(bookingId, payment);
+            }
+        }
+
+        matchingBookings = matchingBookings.filter((booking) => {
+            const latest = latestPaymentByBooking.get(
+                booking._id.toString(),
+            );
+            return (latest?.status ?? "NOT_INITIATED") === paymentStatus;
+        });
+    }
+
+    const total = matchingBookings.length;
+    const pageBookings = matchingBookings
+        .sort(
+            (left, right) =>
+                right.createdAt.getTime() - left.createdAt.getTime() ||
+                right._id.toHexString().localeCompare(left._id.toHexString()),
+        )
+        .slice((page - 1) * limit, page * limit);
+
+    if (pageBookings.length === 0) {
+        return { items: [], total };
+    }
+
+    const passengerIds = [
+        ...new Set(pageBookings.map((booking) => booking.passengerId)),
+    ].filter((id) => ObjectId.isValid(id)).map((id) => new ObjectId(id));
+    const trainIds = [
+        ...new Set(pageBookings.map((booking) => booking.trainId)),
+    ];
+    const pageBookingIds = pageBookings.map((booking) => booking._id);
+    const [passengers, trains, payments] = await Promise.all([
+        passengerIds.length
+            ? userCollection
+                  .find({ _id: { $in: passengerIds } })
+                  .toArray()
+            : Promise.resolve([]),
+        trainCollection.find({ _id: { $in: trainIds } }).toArray(),
+        paymentsCollection
+            .find({ bookingId: { $in: pageBookingIds } })
+            .sort({ createdAt: -1, _id: -1 })
+            .toArray(),
+    ]);
+    const passengerMap = new Map(
+        passengers.map((passenger) => [
+            passenger._id.toString(),
+            {
+                name: passenger.name,
+                email: passenger.email,
+            },
+        ]),
+    );
+    const trainMap = new Map(trains.map((train) => [train._id, train]));
+    const paymentMap = new Map<string, (typeof payments)[number]>();
+
+    for (const payment of payments) {
+        const bookingId = payment.bookingId.toString();
+        if (!paymentMap.has(bookingId)) {
+            paymentMap.set(bookingId, payment);
+        }
+    }
+
+    return {
+        items: pageBookings.map((booking) => {
+            const passenger = passengerMap.get(booking.passengerId);
+            const train = trainMap.get(booking.trainId);
+            const payment = paymentMap.get(booking._id.toString());
+            const route = train?.route;
+            const boardingStop = route?.[booking.fromStopIndex];
+            const destinationStop = route?.[booking.toStopIndex];
+            const departureTime =
+                boardingStop?.departureTime?.trim() ||
+                train?.departureTime?.trim() ||
+                null;
+            const arrivalTime =
+                destinationStop?.arrivalTime?.trim() ||
+                train?.arrivalTime?.trim() ||
+                null;
+
+            return {
+                id: booking._id.toString(),
+                passengerId: booking.passengerId,
+                passengerName: passenger?.name ?? "Unknown Passenger",
+                passengerEmail: passenger?.email ?? "Unknown",
+                trainName: train?.name ?? "Unknown Train",
+                trainNumber: train?.number ?? "N/A",
+                departureStation: booking.fromStationName,
+                arrivalStation: booking.toStationName,
+                journeyDate: booking.journeyDate,
+                departureTime,
+                arrivalTime,
+                coach: booking.coachLabel ?? null,
+                seatNumbers: [] as string[],
+                ticketPriceMinor: booking.farePerTicketMinor,
+                totalAmountMinor: booking.totalFareMinor,
+                bookingCreatedAt: booking.createdAt,
+                paymentStatus: payment?.status ?? "NOT_INITIATED",
+                bookingStatus: booking.status,
             };
         }),
         total,
@@ -773,6 +977,7 @@ export default {
     expirePendingBookings,
     getOperatorBookingCount,
     getOperatorBookings,
+    getAdminBookings,
     getMyBookings,
     getMyBookingsPage,
 };

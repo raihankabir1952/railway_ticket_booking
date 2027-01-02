@@ -22,6 +22,13 @@ bookingRoutes.get(
 );
 
 bookingRoutes.get(
+  "/admin/history",
+  authenticate,
+  requireRole("ADMIN"),
+  bookingController.getAdminBookings,
+);
+
+bookingRoutes.get(
   "/my-bookings",
   authenticate,
   requireRole("PASSENGER"),

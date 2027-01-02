@@ -3,10 +3,24 @@
 
 import { useEffect, useState } from "react"
 import { CircleAlert, LoaderCircle, MapPin } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Pagination } from "@/components/ui/pagination"
 import { authClient } from "@/lib/auth-client"
-import { getStations } from "@/lib/api/stations"
+import {
+  getStations,
+  updateStationStatus,
+} from "@/lib/api/stations"
 import AddStationDialog from "@/components/admin/AddStationDialog"
 import type { Station } from "@/types/station"
 import type { PaginationMeta } from "@/types/pagination"
@@ -25,6 +39,11 @@ export default function AdminStationsPage() {
 
   const [page, setPage] = useState(1)
   const [retryCount, setRetryCount] = useState(0)
+  const [updatingStationId, setUpdatingStationId] = useState<string | null>(
+    null,
+  )
+  const [pendingDeactivation, setPendingDeactivation] =
+    useState<Station | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -61,6 +80,47 @@ export default function AdminStationsPage() {
 
     setPageState({ status: "loading" })
     setPage(nextPage)
+  }
+
+  async function changeStationStatus(
+    station: Station,
+    isActive: boolean,
+  ) {
+    setUpdatingStationId(station._id)
+
+    try {
+      const updatedStation = await updateStationStatus(
+        station._id,
+        isActive,
+      )
+
+      setPageState((currentState) => {
+        if (currentState.status !== "success") return currentState
+
+        return {
+          ...currentState,
+          stations: currentState.stations.map((currentStation) =>
+            currentStation._id === updatedStation._id
+              ? updatedStation
+              : currentStation,
+          ),
+        }
+      })
+
+      toast.success(
+        isActive
+          ? `${updatedStation.name} is now active.`
+          : `${updatedStation.name} is now inactive.`,
+      )
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not update the station status.",
+      )
+    } finally {
+      setUpdatingStationId(null)
+    }
   }
 
   return (
@@ -182,14 +242,47 @@ export default function AdminStationsPage() {
                         </p>
                       </div>
 
-                      <span
-                        className={`w-fit rounded-full px-3 py-1 text-xs font-medium ${station.isActive
-                          ? "bg-[#35C77A]/15 text-[#166534]"
-                          : "bg-gray-100 text-gray-600"
-                          }`}
-                      >
-                        {station.isActive ? "Active" : "Inactive"}
-                      </span>
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`w-fit rounded-full px-3 py-1 text-xs font-medium ${station.isActive
+                            ? "bg-[#35C77A]/15 text-[#166534]"
+                            : "bg-gray-100 text-gray-600"
+                            }`}
+                        >
+                          {station.isActive ? "Active" : "Inactive"}
+                        </span>
+
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={updatingStationId === station._id}
+                          onClick={() => {
+                            if (station.isActive) {
+                              setPendingDeactivation(station)
+                              return
+                            }
+
+                            void changeStationStatus(station, true)
+                          }}
+                          className={
+                            station.isActive
+                              ? "border-red-200 text-red-700 hover:bg-red-50"
+                              : "border-[#35C77A]/40 text-[#166534] hover:bg-[#35C77A]/10"
+                          }
+                        >
+                          {updatingStationId === station._id ? (
+                            <LoaderCircle
+                              aria-hidden="true"
+                              className="size-4 animate-spin motion-reduce:animate-none"
+                            />
+                          ) : station.isActive ? (
+                            "Deactivate"
+                          ) : (
+                            "Activate"
+                          )}
+                        </Button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -208,6 +301,36 @@ export default function AdminStationsPage() {
           )}
         </section>
       </div>
+
+      <AlertDialog
+        open={pendingDeactivation !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeactivation(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Deactivate station?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingDeactivation?.name} will no longer appear in new train
+              searches or bookings. Existing bookings will not be changed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (pendingDeactivation) {
+                  void changeStationStatus(pendingDeactivation, false)
+                }
+              }}
+              className="bg-red-700 text-white hover:bg-red-800"
+            >
+              Deactivate
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   )
 }

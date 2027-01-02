@@ -23,6 +23,8 @@ export default function AdminHeader({
   const title =
     pathname === "/dashboard/admin/users"
       ? "Manage Users"
+      : pathname === "/dashboard/admin/bookings"
+        ? "Booking History"
       : pathname === "/dashboard/admin/profile"
         ? "Profile"
         : "Dashboard"

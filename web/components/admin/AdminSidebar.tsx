@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   LayoutDashboard,
+  History,
   LogOut,
   MapPin,
   MapPinPlus,
@@ -53,6 +54,11 @@ const navigationSections = [
         label: "Station Requests",
         href: "/dashboard/admin/station-requests",
         icon: MapPinPlus,
+      },
+      {
+        label: "Booking History",
+        href: "/dashboard/admin/bookings",
+        icon: History,
       },
     ],
   },

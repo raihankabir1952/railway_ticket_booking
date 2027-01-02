@@ -321,6 +321,90 @@ export interface OperatorBookingsOptions {
   status?: string;
 }
 
+export interface AdminBookingHistory {
+  id: string;
+  passengerId: string;
+  passengerName: string;
+  passengerEmail: string;
+  trainName: string;
+  trainNumber: string;
+  departureStation: string;
+  arrivalStation: string;
+  journeyDate: string;
+  departureTime: string | null;
+  arrivalTime: string | null;
+  coach: string | null;
+  seatNumbers: string[];
+  ticketPriceMinor: number;
+  totalAmountMinor: number;
+  bookingCreatedAt: string;
+  paymentStatus:
+    | "PENDING"
+    | "SUCCEEDED"
+    | "FAILED"
+    | "CANCELLED"
+    | "EXPIRED"
+    | "NOT_INITIATED";
+  bookingStatus:
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "PAID_UNCONFIRMED"
+    | "CANCELLED"
+    | "EXPIRED";
+}
+
+export interface AdminBookingHistoryOptions {
+  page: number;
+  limit: number;
+  search?: string;
+  journeyDate?: string;
+  train?: string;
+  paymentStatus?: string;
+  status?: string;
+}
+
+export async function getAdminBookingHistory(
+  options: AdminBookingHistoryOptions,
+  signal?: AbortSignal,
+): Promise<Paginated<AdminBookingHistory>> {
+  const params = buildListParams({
+    page: options.page,
+    limit: options.limit,
+    search: options.search?.trim() || undefined,
+    journeyDate: options.journeyDate || undefined,
+    train: options.train?.trim() || undefined,
+    paymentStatus: options.paymentStatus || undefined,
+    status: options.status || undefined,
+  });
+  const response = await authenticatedFetch(
+    `${apiBaseUrl}/api/v1/bookings/admin/history?${params.toString()}`,
+    {
+      method: "GET",
+      credentials: "include",
+      cache: "no-store",
+      signal,
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(await getApiError(response));
+  }
+
+  const payload: unknown = await response.json();
+  const pagination = isRecord(payload) ? payload.pagination : undefined;
+
+  if (!isRecord(payload) || !Array.isArray(payload.data)) {
+    throw new Error(
+      "The admin booking history service returned data in an unexpected format.",
+    );
+  }
+
+  return toPaginated(
+    payload.data as AdminBookingHistory[],
+    pagination,
+  );
+}
+
 export async function getOperatorBookings(
   options: OperatorBookingsOptions,
   signal?: AbortSignal,
